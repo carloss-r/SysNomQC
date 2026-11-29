@@ -1,7 +1,7 @@
 import { after, NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { sendEmail } from "@/lib/email";
+import { SENDER_NAME, sendEmail } from "@/lib/email";
 import { fmt, LEVEL_LABELS, RFC_PATTERN, SEMARNAT_LIMIT, type FuelMonthSummary } from "@/lib/fuels";
 import { reportServerIncident } from "@/lib/incidents";
 
@@ -153,7 +153,7 @@ export function notifyEcology(client: SupabaseClient, summary: FuelMonthSummary 
     ].filter((line, index, all) => line !== "" || all[index - 1] !== "");
     await sendEmail(
       (process.env.ECOLOGY_EMAIL_TO ?? "").split(","),
-      `[SysNomQC] Semáforo SEMARNAT ${LEVEL_LABELS[summary.level].toUpperCase()} · ${summary.month} · ${fmt(summary.pct)} %`,
+      `[${SENDER_NAME}] Semáforo SEMARNAT ${LEVEL_LABELS[summary.level].toUpperCase()} · ${summary.month} · ${fmt(summary.pct)} %`,
       lines.join("\n"),
     );
   };
