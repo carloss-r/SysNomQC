@@ -1,7 +1,7 @@
 -- Seguridad para producción (dominio propio). Ejecutar DESPUÉS de 202611250002_facturas_cierre_y_roles.sql.
 -- Es seguro repetirla.
 --
---   1. La vista antigua vw_empleados_resumen no respetaba RLS y el rol "anon" (cualquiera con la llave
+--   1. La vista antigua vw_empleados_resumen no respetaba RLS y el rol "anon" (cualquiera con çla llave
 --      pública de la página, SIN iniciar sesión) tenía todos los permisos sobre ella. Ahora respeta RLS y
 --      nadie la puede leer desde la página (la app no la usa).
 --   2. El rol "anon" pierde todo acceso a tablas, vistas, secuencias y funciones de "public". La app nunca

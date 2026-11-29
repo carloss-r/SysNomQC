@@ -2,7 +2,7 @@
 
 <img src="public/logo-cooperativa.jpg" alt="Cooperativa Quinta Generación" width="120" />
 
-# SysNomQC
+# Quinta Generacion Sites
 
 **Sistema de control operativo de la Cooperativa Quinta Generación**
 
