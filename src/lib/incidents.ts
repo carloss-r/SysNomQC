@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { emailSender, SENDER_NAME } from "@/lib/email";
 
 // Servicio de incidencias: envía por correo (API de Resend, sin dependencias extra)
 // los errores que ocurren en el sistema para poder monitorearlo.
@@ -6,10 +7,9 @@ import { after } from "next/server";
 // Variables de entorno (solo servidor):
 //   RESEND_API_KEY          Clave de https://resend.com (obligatoria para enviar correos)
 //   INCIDENT_EMAIL_TO       Destinatario (por defecto crlos.trabajo.dev@gmail.com)
-//   INCIDENT_EMAIL_FROM     Remitente (por defecto "SysNomQC <onboarding@resend.dev>")
+//   INCIDENT_EMAIL_FROM     Dirección del remitente (por defecto onboarding@resend.dev); el nombre siempre es "Quinta Generación"
 
 const DEFAULT_TO = "crlos.trabajo.dev@gmail.com";
-const DEFAULT_FROM = "SysNomQC <onboarding@resend.dev>";
 
 // Límites para evitar spam de correos (y costos) si algo falla en bucle.
 const DEDUPE_WINDOW_MS = 10 * 60_000; // el mismo error se envía una vez cada 10 minutos
@@ -112,9 +112,9 @@ export async function reportIncident(incident: Incident): Promise<void> {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        from: process.env.INCIDENT_EMAIL_FROM || DEFAULT_FROM,
+        from: emailSender(),
         to: [process.env.INCIDENT_EMAIL_TO || DEFAULT_TO],
-        subject: `[SysNomQC] ${severity} · ${incident.source}: ${message.slice(0, 80)}`,
+        subject: `[${SENDER_NAME}] ${severity} · ${incident.source}: ${message.slice(0, 80)}`,
         text: lines.join("\n"),
       }),
       signal: AbortSignal.timeout(8000),
