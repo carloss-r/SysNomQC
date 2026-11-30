@@ -5,6 +5,8 @@ import {
   employeeNotifications,
   eppNotifications,
   fuelNotifications,
+  INVOICE_PAYMENT_WARNING_DAYS,
+  invoicePaymentNotifications,
   purchaseNotifications,
   shortageNotifications,
   sortNotifications,
@@ -13,6 +15,7 @@ import {
   type EppStockRow,
   type FuelPermitRow,
   type FuelSemaphoreRow,
+  type InvoicePaymentRow,
   type NotificationSourceStatus,
   type NotificationsResponse,
 } from "@/lib/notifications";
@@ -189,11 +192,44 @@ export async function GET(request: NextRequest) {
     }
   };
 
-  const [employees, inventory, purchases, fuels] = await Promise.all([readEmployees(), readInventory(), readPurchases(), readFuels()]);
+  // Facturas: fecha programada de pago del contrarecibo, para quien lleva el flujo de facturas.
+  const readInvoices = async (): Promise<SourceResult> => {
+    if (!operator("invoices.view")) return { status: "no_permission", items: [] };
+    try {
+      const today = plantToday();
+      const limit = new Date(Date.parse(`${today}T00:00:00Z`) + INVOICE_PAYMENT_WARNING_DAYS * 86_400_000).toISOString().slice(0, 10);
+      const { data, error } = await client
+        .from("invoices")
+        .select("id,folio,pdf_folio,total,payment_date")
+        .is("complement_path", null)
+        .eq("status", "pendiente")
+        .not("payment_date", "is", null)
+        .lte("payment_date", limit)
+        .order("payment_date")
+        .limit(500);
+      if (error) throw error;
+      const rows = (data as Omit<InvoicePaymentRow, "days">[]).map((row) => ({
+        ...row,
+        total: row.total === null ? null : Number(row.total),
+        days: daysBetween(today, row.payment_date),
+      }));
+      return { status: "ok", items: invoicePaymentNotifications(rows) };
+    } catch (error) {
+      return failedSource("facturas", error);
+    }
+  };
+
+  const [employees, inventory, purchases, fuels, invoices] = await Promise.all([
+    readEmployees(),
+    readInventory(),
+    readPurchases(),
+    readFuels(),
+    readInvoices(),
+  ]);
 
   const body: NotificationsResponse = {
-    items: sortNotifications([...purchases.items, ...fuels.items, ...inventory.items, ...employees.items]),
-    sources: { employees: employees.status, inventory: inventory.status, purchases: purchases.status, fuels: fuels.status },
+    items: sortNotifications([...purchases.items, ...invoices.items, ...fuels.items, ...inventory.items, ...employees.items]),
+    sources: { employees: employees.status, inventory: inventory.status, purchases: purchases.status, fuels: fuels.status, invoices: invoices.status },
     checked_at: new Date().toISOString(),
   };
   // Si alguna fuente falló no se guarda: la siguiente consulta lo vuelve a intentar.

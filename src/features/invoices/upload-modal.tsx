@@ -8,7 +8,7 @@ import { useAuth } from "@/features/auth/auth-provider";
 import { invoiceFileProblem, uploadInvoiceFile } from "./files";
 import { BusyLabel } from "@/shared/ui/loading";
 
-export type Detected = { invoice_date: boolean; total: boolean; uuid: boolean };
+export type Detected = { invoice_date: boolean; total: boolean; uuid: boolean; folio?: boolean };
 
 /** Carga de una factura: sube el PDF, el servidor lo digitaliza y la registra como enviada con folio del sistema. */
 export function UploadModal({ onClose, onUploaded }: { onClose: () => void; onUploaded: (invoice: Invoice, detected: Detected) => void }) {

@@ -3,7 +3,7 @@
 import { BadgeCheck, CalendarClock, FileUp, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { describeError, requestApi } from "@/lib/api-client";
-import { formatMoney, type Invoice } from "@/lib/invoices";
+import { formatMoney, RECEIPT_DATE_MISSING, type Invoice } from "@/lib/invoices";
 import { useAuth } from "@/features/auth/auth-provider";
 import { formatDay } from "@/features/fuels/format";
 import { Field } from "@/shared/ui/field";
@@ -15,7 +15,7 @@ export type StepKind = "receipt" | "complement";
 const COPY: Record<StepKind, { title: string; intro: string; button: string; busy: string }> = {
   receipt: {
     title: "Cargar contrarecibo",
-    intro: "Sube el PDF del contrarecibo y captura la fecha posible de cobro. Después se pedirá el complemento de pago para cerrar la factura. Ya no se puede cambiar.",
+    intro: "Sube el PDF del contrarecibo. Se compara con la factura (número de factura y folio fiscal) y, si no coinciden, se rechaza. La fecha de pago se lee del PDF y el día del pago llega un aviso. Ya no se puede cambiar.",
     button: "Guardar contrarecibo",
     busy: "Guardando contrarecibo…",
   },
@@ -43,6 +43,8 @@ export function StepModal({
   const copy = COPY[kind];
   const [file, setFile] = useState<File | null>(null);
   const [paymentDate, setPaymentDate] = useState("");
+  // Solo si el contrarecibo no trae la fecha de pago legible se pide a mano.
+  const [askDate, setAskDate] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -57,8 +59,8 @@ export function StepModal({
     event.preventDefault();
     if (!session || busy) return;
     if (!file) return setError(`Selecciona el PDF del ${kind === "receipt" ? "contrarecibo" : "complemento de pago"}.`);
-    if (kind === "receipt" && !paymentDate) return setError("Captura la fecha posible de cobro.");
-    if (kind === "receipt" && paymentDate < invoice.invoice_date) return setError("La fecha de cobro no puede ser anterior a la fecha de la factura.");
+    if (askDate && !paymentDate) return setError("Captura la fecha de pago tal como viene en el contrarecibo.");
+    if (askDate && paymentDate < invoice.invoice_date) return setError("La fecha de pago no puede ser anterior a la fecha de la factura.");
     setBusy(true);
     setError("");
     try {
@@ -69,12 +71,14 @@ export function StepModal({
           action: kind,
           file_path: path,
           file_name: file.name.slice(0, 200),
-          ...(kind === "receipt" ? { payment_date: paymentDate } : {}),
+          ...(kind === "receipt" && askDate ? { payment_date: paymentDate } : {}),
         }),
       });
       onSaved(saved);
     } catch (err) {
-      setError(describeError(err, "No se pudo guardar. Revisa tu conexión e inténtalo de nuevo."));
+      const message = describeError(err, "No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.");
+      if (kind === "receipt" && message === RECEIPT_DATE_MISSING) setAskDate(true);
+      setError(message);
       setBusy(false);
     }
   }
@@ -88,7 +92,8 @@ export function StepModal({
             <h2 id="invoice-step-title">{copy.title}</h2>
             <p>
               Factura <strong>{invoice.folio}</strong> · {formatDay(invoice.invoice_date)} · {formatMoney(invoice.total)}
-              {kind === "complement" && invoice.payment_date && <> · cobro previsto {formatDay(invoice.payment_date)}</>}
+              {kind === "receipt" && <><br />Debe traer el número de factura <strong>{invoice.pdf_folio ?? "—"}</strong> y el folio fiscal <strong>{invoice.uuid ?? "—"}</strong>.</>}
+              {kind === "complement" && invoice.payment_date && <> · pago programado {formatDay(invoice.payment_date)}</>}
               <br />{copy.intro}
             </p>
           </div>
@@ -102,8 +107,8 @@ export function StepModal({
             </label>
             <span className="field-hint">{file ? `${file.name} · ${(file.size / 1024 / 1024).toFixed(2)} MB` : "PDF de hasta 10 MB"}</span>
           </div>
-          {kind === "receipt" && (
-            <Field label="Fecha posible de cobro" required>
+          {kind === "receipt" && askDate && (
+            <Field label="Fecha de pago (como viene en el contrarecibo)" required>
               <input type="date" value={paymentDate} min={invoice.invoice_date} onChange={(event) => setPaymentDate(event.target.value)} disabled={busy} required />
             </Field>
           )}

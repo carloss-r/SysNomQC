@@ -89,7 +89,7 @@ export function InvoiceModal({
 
   const text = full?.text_content ?? null;
   const events = full?.events ?? [];
-  const missing = detected ? [!detected.invoice_date && "fecha", !detected.total && "total", !detected.uuid && "UUID"].filter(Boolean) : [];
+  const missing = detected ? [!detected.invoice_date && "fecha", !detected.total && "total", !detected.uuid && "UUID", detected.folio === false && "número de factura"].filter(Boolean) : [];
 
   async function copyText() {
     try {
@@ -190,7 +190,7 @@ export function InvoiceModal({
                 <h3 className="invoice-subtitle">Contrarecibo y cierre</h3>
                 <div className="invoice-values">
                   <Value label="Contrarecibo">{invoice.receipt_name ? `${invoice.receipt_name} · ${invoice.receipt_by_name ?? "—"}` : "Pendiente"}</Value>
-                  <Value label="Fecha posible de cobro">{invoice.payment_date ? formatDay(invoice.payment_date) : null}</Value>
+                  <Value label="Fecha programada de pago">{invoice.payment_date ? formatDay(invoice.payment_date) : null}</Value>
                   <Value label="Complemento de pago">{invoice.complement_name ? `${invoice.complement_name} · ${invoice.complement_by_name ?? "—"}` : "Pendiente"}</Value>
                   <Value label="Verificación">
                     {!invoice.complement_path

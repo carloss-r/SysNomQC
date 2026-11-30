@@ -23,8 +23,8 @@ export const uploadSchema = z.object({ file_path: filePath(""), file_name: fileN
 export const patchSchema = z.discriminatedUnion("action", [
   // Los cuadritos 2 y 3: firmada / autorizada y cargada al sistema.
   z.object({ action: z.literal("stage"), stage: z.enum(["firmada", "cargada"]) }).strict(),
-  // Contrarecibo con la fecha posible de cobro (ya cargada al sistema); después falta el complemento.
-  z.object({ action: z.literal("receipt"), file_path: filePath("cr-"), file_name: fileName, payment_date: day }).strict(),
+  // Contrarecibo (ya cargada al sistema): la fecha de pago se lee del PDF; solo se captura si el PDF no la trae.
+  z.object({ action: z.literal("receipt"), file_path: filePath("cr-"), file_name: fileName, payment_date: day.optional() }).strict(),
   // Complemento de pago: la factura queda cerrada.
   z.object({ action: z.literal("complement"), file_path: filePath("cp-"), file_name: fileName }).strict(),
 ]);
