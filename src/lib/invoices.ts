@@ -409,6 +409,52 @@ export function receiptProblems(check: ReceiptCheck): string[] {
   return problems;
 }
 
+// ---------------------------------------------------------------------------
+// Complemento de pago (CFDI de pago): debe mencionar el folio fiscal de la factura que paga
+// ---------------------------------------------------------------------------
+
+export type ComplementCheck = {
+  /** Folio fiscal de la factura dentro del complemento (IdDocumento). */
+  uuid: { ok: boolean | null; expected: string | null; found: string | null };
+  /** Número de la factura (si el complemento lo trae). Solo informativo. */
+  folio: { ok: boolean | null; expected: string | null };
+  /** Total de la factura entre los importes del complemento. Solo informativo. */
+  amount: { ok: boolean | null; expected: number | null };
+  /** Fecha de pago que declara el complemento. */
+  paid_on: string | null;
+  noText: boolean;
+};
+
+const amountVariants = (value: number) => {
+  const fixed = value.toFixed(2);
+  const [int, dec] = fixed.split(".");
+  return [fixed, `${int!.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${dec}`];
+};
+
+export function checkComplement(invoice: Pick<Invoice, "uuid" | "pdf_folio" | "folio" | "total">, source: string): ComplementCheck {
+  const text = source.replace(/\s+/g, " ").trim();
+  const noText = text === "";
+  const expectedUuid = invoice.uuid?.toUpperCase() ?? null;
+  const uuids = findUuids(text);
+  const expectedFolio = invoice.pdf_folio ?? (invoice.folio.startsWith("FAC-") ? null : invoice.folio);
+  const tokens = text.toUpperCase().match(/[A-Z]{0,5}-?\d+/g) ?? [];
+  const paidText = labeled(text, /fecha\s+(?:y\s+hora\s+)?(?:de\s+)?pago/, /(.{0,40})/);
+  return {
+    uuid: {
+      ok: noText || !expectedUuid ? null : complementMatches(expectedUuid, text),
+      expected: expectedUuid,
+      found: expectedUuid && uuids.includes(expectedUuid) ? expectedUuid : null,
+    },
+    folio: { ok: noText || !expectedFolio ? null : tokens.some((token) => sameFolio(token, expectedFolio)), expected: expectedFolio },
+    amount: {
+      ok: noText || invoice.total === null ? null : amountVariants(invoice.total).some((variant) => text.includes(variant)),
+      expected: invoice.total,
+    },
+    paid_on: paidText ? findDate(paidText) : null,
+    noText,
+  };
+}
+
 /** Días entre hoy y la fecha programada de pago (negativo = ya pasó). */
 export function daysUntil(today: string, day: string): number {
   return Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);

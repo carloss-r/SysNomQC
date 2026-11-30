@@ -11,7 +11,7 @@ const MAX_PAGES = 15;
  * No depende del visor de PDF del navegador: ese visor sale en blanco dentro de la app por la política de
  * seguridad (object-src 'none'), si el navegador está configurado para descargar los PDF o en iPhone.
  */
-export function PdfPages({ path, title, onError }: { path: string; title: string; onError?: () => void }) {
+export function PdfPages({ path, file, title, onError }: { path?: string; file?: File; title: string; onError?: () => void }) {
   const container = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<{ status: "loading" | "ready" | "error"; pages: number; total: number }>({ status: "loading", pages: 0, total: 0 });
 
@@ -22,7 +22,9 @@ export function PdfPages({ path, title, onError }: { path: string; title: string
     if (box) box.replaceChildren();
 
     (async () => {
-      const bytes = await loadInvoiceBytes(path);
+      // PDF ya guardado (bucket privado) o el que se acaba de elegir y aún no se sube (vista previa).
+      const bytes = file ? new Uint8Array(await file.arrayBuffer()) : path ? await loadInvoiceBytes(path) : null;
+      if (!bytes) throw new Error("Sin PDF");
       if (cancelled) return;
       const { getDocumentProxy } = await import("unpdf");
       // Sin eval: la política de seguridad de la app no lo permite (pdf.js usa otro camino).
@@ -62,7 +64,7 @@ export function PdfPages({ path, title, onError }: { path: string; title: string
       cancelled = true;
       destroy?.();
     };
-  }, [path, title, onError]);
+  }, [path, file, title, onError]);
 
   return (
     <div className="invoice-pdf-pages">
