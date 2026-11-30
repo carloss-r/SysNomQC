@@ -39,8 +39,8 @@ export async function GET(request: NextRequest) {
 
 /**
  * Registra una factura cuyo PDF ya subió el navegador al bucket privado: lo digitaliza (texto), detecta fecha,
- * folio del PDF, UUID y montos, y la guarda como enviada. La base le pone el folio del sistema (FAC-00001) y la
- * moneda nacional. Lo detectado ya no se modifica.
+ * folio del PDF, UUID y montos, y la guarda como enviada. Su folio es el número de la factura (p. ej. 5356) y la
+ * moneda es la nacional. Lo detectado ya no se modifica.
  */
 export async function POST(request: NextRequest) {
   const auth = await getAuthenticatedClient(request, "invoices.manage");
@@ -74,15 +74,25 @@ export async function POST(request: NextRequest) {
         { status: 422 },
       );
     }
-    // Una factura solo se registra una vez: el folio fiscal es único.
-    const duplicate = await client.from("invoices").select("folio").eq("uuid", fields.uuid).limit(1).maybeSingle();
+    // Una factura solo se registra una vez: su número (folio) y su folio fiscal son únicos.
+    const folio = fields.folio!.trim().toUpperCase();
+    const duplicate = await client
+      .from("invoices")
+      .select("folio,uuid")
+      .or(`uuid.eq.${fields.uuid},folio.eq.${folio}`)
+      .limit(1)
+      .maybeSingle();
     if (duplicate.error) {
       await removeFile(client, file_path);
       return invoiceDatabaseError(duplicate.error, "revisar duplicado");
     }
     if (duplicate.data) {
       await removeFile(client, file_path);
-      return NextResponse.json({ error: `Esa factura ya está registrada como ${duplicate.data.folio} (mismo folio fiscal ${fields.uuid}).` }, { status: 409 });
+      const sameUuid = duplicate.data.uuid === fields.uuid;
+      return NextResponse.json(
+        { error: sameUuid ? `Esa factura ya está registrada (folio ${duplicate.data.folio}, mismo folio fiscal ${fields.uuid}).` : `Ya existe una factura con el número ${folio}.` },
+        { status: 409 },
+      );
     }
     const actor = actorName(access);
     const { data, error } = await client

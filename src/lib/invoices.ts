@@ -2,7 +2,7 @@
 // Sin dependencias de servidor ni de navegador: lo usan la API y la pantalla.
 //
 // Flujo (migración 202611240002_facturas_flujo_pago.sql). Lo cargado del PDF ya no se modifica:
-//   1. Enviada (al cargar el PDF; la base le pone el folio FAC-00001)
+//   1. Enviada (al cargar el PDF; su folio es el número de la factura, p. ej. 5356: con él se busca)
 //   2. Firmada / autorizada
 //   3. Cargada al sistema
 //   → Contrarecibo (PDF): debe traer el mismo número de factura y folio fiscal (UUID); si no, se rechaza.
@@ -30,9 +30,9 @@ export const nextInvoiceStage = (stage: InvoiceStage): InvoiceStage | null =>
 
 export type Invoice = {
   id: number;
-  /** Folio del sistema (FAC-00001), lo asigna la base al cargarla. */
+  /** Folio = número de la factura que trae su PDF (p. ej. 5356). Único; con él se busca. FAC-00001 solo en facturas antiguas sin número. */
   folio: string;
-  /** Folio que trae el PDF (si se encontró). */
+  /** Número de factura tal como se leyó del PDF. */
   pdf_folio: string | null;
   file_path: string;
   file_name: string;
@@ -58,6 +58,11 @@ export type Invoice = {
   payment_date: string | null;
   receipt_at: string | null;
   receipt_by_name: string | null;
+  /** Número de factura y folio fiscal que trae el contrarecibo (null: cargado antes de verificarse). */
+  receipt_folio: string | null;
+  receipt_uuid: string | null;
+  /** true: fecha leída del contrarecibo · false: capturada a mano · null: contrarecibo anterior. */
+  payment_date_from_pdf: boolean | null;
   complement_path: string | null;
   complement_name: string | null;
   complement_at: string | null;
@@ -352,34 +357,54 @@ export const looksLikeCfdi = (text: string) =>
 /** Mensaje de la API cuando el contrarecibo no trae la fecha de pago: la pantalla entonces la pide a mano. */
 export const RECEIPT_DATE_MISSING = "No se encontró la fecha de pago en el contrarecibo. Captúrala tal como viene en el PDF.";
 
-/** Problemas al comparar el contrarecibo con su factura (vacío = coinciden). */
-export function receiptMismatches(
-  invoice: Pick<Invoice, "uuid" | "pdf_folio">,
-  receipt: ReceiptFields,
-  receiptText: string,
-): string[] {
-  const problems: string[] = [];
-  if (!invoice.uuid && !invoice.pdf_folio) {
-    problems.push("La factura no tiene número de factura ni folio fiscal para comparar con el contrarecibo.");
-    return problems;
-  }
-  if (invoice.uuid) {
-    if (receipt.uuids.length === 0) problems.push("El contrarecibo no trae el folio fiscal (UUID).");
-    else if (!receipt.uuids.includes(invoice.uuid.toUpperCase())) {
-      problems.push(`El folio fiscal del contrarecibo (${receipt.uuids.join(", ")}) no es el de la factura (${invoice.uuid}).`);
-    }
-  }
-  if (invoice.pdf_folio) {
-    // El número puede venir pegado a otros textos: se acepta si aparece como número suelto en el contrarecibo.
+/** Resultado de comparar el contrarecibo con su factura: cada dato con su estado (para los indicadores verde/rojo). */
+export type ReceiptCheck = {
+  folio: { ok: boolean | null; expected: string | null; found: string | null };
+  uuid: { ok: boolean | null; expected: string | null; found: string | null };
+  payment_date: string | null;
+  /** El PDF es la propia factura (CFDI), no un contrarecibo. */
+  isInvoice: boolean;
+  /** El PDF no trae texto (escaneado). */
+  noText: boolean;
+};
+
+export function checkReceipt(invoice: Pick<Invoice, "uuid" | "pdf_folio" | "folio">, receiptText: string): ReceiptCheck {
+  const expectedFolio = invoice.pdf_folio ?? (invoice.folio.startsWith("FAC-") ? null : invoice.folio);
+  const noText = !receiptText.trim();
+  const receipt = parseReceiptText(receiptText);
+  let foundFolio: string | null = receipt.folio;
+  if (expectedFolio && !sameFolio(foundFolio, expectedFolio)) {
+    // El número puede venir pegado a otros textos: cuenta si aparece como número suelto en el contrarecibo.
     const tokens = receiptText.toUpperCase().match(/[A-Z]{0,5}-?\d+/g) ?? [];
-    const found = sameFolio(receipt.folio, invoice.pdf_folio) || tokens.some((token) => sameFolio(token, invoice.pdf_folio));
-    if (!found) {
-      problems.push(
-        receipt.folio
-          ? `El número de factura del contrarecibo (${receipt.folio}) no es el de la factura (${invoice.pdf_folio}).`
-          : `El contrarecibo no menciona el número de factura ${invoice.pdf_folio}.`,
-      );
-    }
+    const token = tokens.find((value) => sameFolio(value, expectedFolio));
+    if (token) foundFolio = token;
+  }
+  const expectedUuid = invoice.uuid?.toUpperCase() ?? null;
+  const foundUuid = expectedUuid && receipt.uuids.includes(expectedUuid) ? expectedUuid : (receipt.uuids[0] ?? null);
+  return {
+    folio: { ok: noText || !expectedFolio ? null : sameFolio(foundFolio, expectedFolio), expected: expectedFolio, found: foundFolio },
+    uuid: { ok: noText || !expectedUuid ? null : foundUuid === expectedUuid, expected: expectedUuid, found: foundUuid },
+    payment_date: receipt.payment_date,
+    isInvoice: looksLikeCfdi(receiptText),
+    noText,
+  };
+}
+
+/** Por qué se rechaza el contrarecibo (vacío = es de esta factura). Mismo criterio en la pantalla y en la API. */
+export function receiptProblems(check: ReceiptCheck): string[] {
+  if (check.noText) return ["El contrarecibo no trae texto (parece escaneado): no se puede comparar con la factura. Sube el PDF original."];
+  if (check.isInvoice) return ["Ese PDF es una factura (CFDI), no un contrarecibo. Sube el contrarecibo que entrega el cliente."];
+  if (!check.folio.expected && !check.uuid.expected) return ["La factura no tiene número de factura ni folio fiscal para comparar con el contrarecibo."];
+  const problems: string[] = [];
+  if (check.folio.ok === false) {
+    problems.push(check.folio.found
+      ? `El número de factura del contrarecibo (${check.folio.found}) no es el de la factura (${check.folio.expected}).`
+      : `El contrarecibo no menciona el número de factura ${check.folio.expected}.`);
+  }
+  if (check.uuid.ok === false) {
+    problems.push(check.uuid.found
+      ? `El folio fiscal del contrarecibo (${check.uuid.found}) no es el de la factura (${check.uuid.expected}).`
+      : "El contrarecibo no trae el folio fiscal (UUID).");
   }
   return problems;
 }

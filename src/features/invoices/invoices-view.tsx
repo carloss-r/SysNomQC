@@ -278,7 +278,7 @@ function InvoicesScreen() {
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Buscar folio, UUID, archivo… (también: falta complemento, semana pasada, noviembre, >5000)"
+                placeholder="Buscar folio de factura (5356), folio fiscal, archivo… (también: falta complemento, semana pasada, noviembre, >5000)"
                 aria-label="Buscar facturas"
                 autoComplete="off"
               />
@@ -313,7 +313,7 @@ function InvoicesScreen() {
           <div className="table-scroll">
             <table className="employee-table">
               <thead>
-                <tr><th>Folio</th><th className="hide-tablet">Fecha factura</th><th className="hide-phone">Total</th><th title="Cuadritos: 1 enviada · 2 firmada · 3 cargada al sistema. Verde = hecho, rojo = pendiente.">Estado <small className="epp-muted">(1 enviada · 2 firmada · 3 al sistema)</small></th><th>Cierre</th><th>Acciones</th></tr>
+                <tr><th>Folio de factura</th><th className="hide-tablet">Fecha factura</th><th className="hide-phone">Total</th><th title="Cuadritos: 1 enviada · 2 firmada · 3 cargada al sistema. Verde = hecho, rojo = pendiente.">Estado <small className="epp-muted">(1 enviada · 2 firmada · 3 al sistema)</small></th><th>Cierre</th><th>Acciones</th></tr>
               </thead>
               <tbody>
                   {rows.map((row) => {
@@ -322,7 +322,7 @@ function InvoicesScreen() {
                       <tr key={row.id}>
                         <td>
                           <strong>{row.folio}</strong><br />
-                          <small className="epp-muted">Cargada {formatDay(uploadedOn(row))}{row.pdf_folio ? ` · PDF ${row.pdf_folio}` : ""}{row.has_text ? "" : " · PDF sin texto"}</small>
+                          <small className="epp-muted">Cargada {formatDay(uploadedOn(row))}{row.has_text ? "" : " · PDF sin texto"}</small>
                           <small className="epp-muted show-phone">{formatMoney(row.total)}</small>
                         </td>
                         <td className="hide-tablet">{formatDay(row.invoice_date)}</td>

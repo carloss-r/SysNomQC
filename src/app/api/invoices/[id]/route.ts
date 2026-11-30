@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { recordAudit } from "@/lib/audit";
 import { plantToday } from "@/lib/fuels";
 import { reportServerIncident } from "@/lib/incidents";
-import { canDeleteInvoice, complementMatches, invoiceStep, nextInvoiceStage, looksLikeCfdi, parseReceiptText, RECEIPT_DATE_MISSING, receiptMismatches, type Invoice } from "@/lib/invoices";
+import { canDeleteInvoice, checkReceipt, complementMatches, invoiceStep, nextInvoiceStage, RECEIPT_DATE_MISSING, receiptProblems, type Invoice } from "@/lib/invoices";
 import { BadJsonError, getAuthenticatedClient, readJson } from "../../employees/_server";
 import {
   actorName,
@@ -51,10 +51,10 @@ export async function PATCH(request: NextRequest, context: Context) {
     if (!input.success) return NextResponse.json({ error: "Revisa los datos del paso." }, { status: 400 });
     if (input.data.action !== "stage") uploaded = input.data.file_path;
 
-    const current = await auth.client.from("invoices").select("stage,status,uuid,pdf_folio,invoice_date,receipt_path,complement_path").eq("id", id).maybeSingle();
+    const current = await auth.client.from("invoices").select("folio,stage,status,uuid,pdf_folio,invoice_date,receipt_path,complement_path").eq("id", id).maybeSingle();
     if (current.error) return invoiceDatabaseError(current.error, "leer antes del paso");
     if (!current.data) return NextResponse.json({ error: "La factura no existe." }, { status: 404 });
-    const invoice = current.data as Pick<Invoice, "stage" | "status" | "uuid" | "pdf_folio" | "invoice_date" | "receipt_path" | "complement_path">;
+    const invoice = current.data as Pick<Invoice, "folio" | "stage" | "status" | "uuid" | "pdf_folio" | "invoice_date" | "receipt_path" | "complement_path">;
 
     // Cada paso solo cuando le toca (la base lo vuelve a revisar).
     const step = invoiceStep(invoice);
@@ -88,19 +88,13 @@ export async function PATCH(request: NextRequest, context: Context) {
             uploaded = null;
             return NextResponse.json(body, { status });
           });
-        if (!pdf.plain.trim()) {
-          return reject({ error: "El contrarecibo no trae texto (parece escaneado): no se puede comparar con la factura. Sube el PDF original." }, 422);
-        }
-        if (looksLikeCfdi(pdf.plain)) {
-          return reject({ error: "Ese PDF es una factura (CFDI), no un contrarecibo. Sube el contrarecibo que entrega el cliente." }, 422);
-        }
-        const receipt = parseReceiptText(pdf.plain);
-        const problems = receiptMismatches(invoice, receipt, pdf.plain);
+        const check = checkReceipt(invoice, pdf.plain);
+        const problems = receiptProblems(check);
         if (problems.length > 0) {
-          return reject({ error: `El contrarecibo no corresponde a esta factura. ${problems.join(" ")}`, mismatches: problems }, 422);
+          return reject({ error: check.noText || check.isInvoice ? problems[0] : `El contrarecibo no corresponde a esta factura. ${problems.join(" ")}` }, 422);
         }
         // Fecha programada de pago: la del PDF; la capturada solo cuenta si el PDF no la trae.
-        const payment_date = receipt.payment_date ?? input.data.payment_date ?? null;
+        const payment_date = check.payment_date ?? input.data.payment_date ?? null;
         if (!payment_date) {
           return reject({ error: RECEIPT_DATE_MISSING }, 422);
         }
@@ -116,8 +110,11 @@ export async function PATCH(request: NextRequest, context: Context) {
           payment_date,
           receipt_at: now,
           receipt_by_name: actor,
+          receipt_folio: check.folio.found,
+          receipt_uuid: check.uuid.found,
+          payment_date_from_pdf: check.payment_date !== null,
         };
-        audit = { receipt: input.data.file_name, payment_date, payment_date_from_pdf: receipt.payment_date !== null, folio: receipt.folio, uuid: receipt.uuids[0] ?? null };
+        audit = { receipt: input.data.file_name, payment_date, payment_date_from_pdf: check.payment_date !== null, folio: check.folio.found, uuid: check.uuid.found };
       } else {
         // Verificación: el complemento de pago debe mencionar el UUID (folio fiscal) de la factura.
         const verified = complementMatches(invoice.uuid, pdf.plain);

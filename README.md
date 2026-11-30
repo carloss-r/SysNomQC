@@ -35,7 +35,7 @@ SysNomQC reemplaza hojas de cálculo y papel por un sistema único para la opera
 | --- | --- | --- |
 | 👥 **Empleados** | `/` | Expedientes completos con foto, por área, puesto y asignación. Filtros de activos, bajas y seguimiento, y expediente imprimible. |
 | 🦺 **EPP** (seguridad e higiene) | `/epp` | Inventario de equipo de protección por sede, entregas a cada trabajador, stock mínimo y solicitudes de compra. |
-| 🧾 **Facturas** | `/facturas` | Flujo completo e inmodificable: enviada → firmada → cargada al sistema → contrarecibo → complemento de pago. El folio es automático, los datos se leen del PDF, se lleva el cierre semanal y el historial. |
+| 🧾 **Facturas** | `/facturas` | Flujo completo e inmodificable: enviada → firmada → cargada al sistema → contrarecibo → complemento de pago. El folio es el número de la factura, el contrarecibo se verifica contra ella (folio y folio fiscal) y avisa la fecha de pago, los datos se leen del PDF, se lleva el cierre semanal y el historial. |
 | 🔥 **SCA · Combustibles alternos** | `/sca` | Báscula, agenda, proveedores y semáforo SEMARNAT de sustitución térmica, con bloqueo al 30 %. |
 | 🔔 **Notificaciones** | `/notificaciones` | Avisos calculados con los datos reales: stock bajo, expedientes incompletos, permisos por vencer. |
 | 🛡️ **Usuarios y roles** | `/admin` | Alta de cuentas, roles, permisos y sedes. |

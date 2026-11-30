@@ -1086,3 +1086,16 @@ a.signed-user:hover, a.signed-user:focus-visible { background: rgb(255 255 255 /
 @media (max-width: 980px) {
   .invoice-pdf-pages { height: 55vh; }
 }
+
+/* Facturas: indicadores de verificación (verde = coincide, rojo = no coincide) */
+.invoice-checks { display: grid; gap: 6px; }
+.invoice-checks-title { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.invoice-checks ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.invoice-check { display: flex; gap: 9px; align-items: flex-start; padding: 8px 11px; border: 1px solid; border-radius: 7px; font-size: 13px; }
+.invoice-check > svg { flex: none; margin-top: 1px; }
+.invoice-check span { display: grid; gap: 2px; min-width: 0; }
+.invoice-check small { overflow-wrap: anywhere; opacity: .9; }
+.invoice-check-ok { border-color: var(--green-line); color: var(--green-text); background: var(--green-bg); }
+.invoice-check-bad { border-color: var(--red-line); color: var(--red-text); background: var(--red-bg); }
+.invoice-check-warn { border-color: var(--gold-line); color: var(--gold-text); background: var(--gold-bg); }
+.invoice-check-unknown { border-color: var(--line-strong); color: var(--ink-soft); background: var(--surface); }
