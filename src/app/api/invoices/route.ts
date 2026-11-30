@@ -39,8 +39,8 @@ export async function GET(request: NextRequest) {
 
 /**
  * Registra una factura cuyo PDF ya subió el navegador al bucket privado: lo digitaliza (texto), detecta fecha,
- * folio del PDF, UUID y montos, y la guarda como enviada. La base le pone el folio del sistema (FAC-00001) y la
- * moneda nacional. Lo detectado ya no se modifica.
+ * folio del PDF, UUID y montos, y la guarda como enviada. Su folio es el número de la factura (p. ej. 5356) y la
+ * moneda es la nacional. Lo detectado ya no se modifica.
  */
 export async function POST(request: NextRequest) {
   const auth = await getAuthenticatedClient(request, "invoices.manage");
@@ -61,6 +61,39 @@ export async function POST(request: NextRequest) {
     if ("response" in pdf) return pdf.response;
 
     const fields = parseInvoiceText(pdf.plain);
+    // El número de factura y el folio fiscal (UUID) son los que se comparan con el contrarecibo: sin ellos se rechaza.
+    const missing = [!fields.folio && "el número de factura", !fields.uuid && "el folio fiscal (UUID)"].filter(Boolean);
+    if (!pdf.plain.trim() || missing.length > 0) {
+      await removeFile(client, file_path);
+      return NextResponse.json(
+        {
+          error: !pdf.plain.trim()
+            ? "El PDF no trae texto (parece escaneado): no se puede leer el número de factura ni el folio fiscal. Sube el PDF original de la factura."
+            : `No se encontró ${missing.join(" ni ")} en el PDF. Revisa que sea la factura (CFDI) y no otro documento.`,
+        },
+        { status: 422 },
+      );
+    }
+    // Una factura solo se registra una vez: su número (folio) y su folio fiscal son únicos.
+    const folio = fields.folio!.trim().toUpperCase();
+    const duplicate = await client
+      .from("invoices")
+      .select("folio,uuid")
+      .or(`uuid.eq.${fields.uuid},folio.eq.${folio}`)
+      .limit(1)
+      .maybeSingle();
+    if (duplicate.error) {
+      await removeFile(client, file_path);
+      return invoiceDatabaseError(duplicate.error, "revisar duplicado");
+    }
+    if (duplicate.data) {
+      await removeFile(client, file_path);
+      const sameUuid = duplicate.data.uuid === fields.uuid;
+      return NextResponse.json(
+        { error: sameUuid ? `Esa factura ya está registrada (folio ${duplicate.data.folio}, mismo folio fiscal ${fields.uuid}).` : `Ya existe una factura con el número ${folio}.` },
+        { status: 409 },
+      );
+    }
     const actor = actorName(access);
     const { data, error } = await client
       .from("invoices")
@@ -95,7 +128,7 @@ export async function POST(request: NextRequest) {
       {
         invoice,
         // Qué datos se encontraron en el PDF (lo que falte queda vacío: ya no se captura a mano).
-        detected: { invoice_date: fields.invoice_date !== null, total: fields.total !== null, uuid: fields.uuid !== null },
+        detected: { invoice_date: fields.invoice_date !== null, total: fields.total !== null, uuid: fields.uuid !== null, folio: fields.folio !== null },
       },
       { status: 201 },
     );

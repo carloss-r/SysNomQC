@@ -10,7 +10,7 @@ export const MAX_INVOICE_BYTES = 10 * 1024 * 1024;
 
 /** Columnas de la lista (sin los textos completos, que solo se piden al abrir una factura). */
 export const LIST_COLUMNS =
-  "id,folio,pdf_folio,file_path,file_name,file_size,invoice_date,due_date,uuid,subtotal,tax,total,currency,status,incident_description,stage,signed_at,signed_by_name,loaded_at,loaded_by_name,receipt_path,receipt_name,payment_date,receipt_at,receipt_by_name,complement_path,complement_name,complement_at,complement_by_name,complement_verified,text_pages,has_text,created_at,created_by_name,updated_at,updated_by_name";
+  "id,folio,pdf_folio,file_path,file_name,file_size,invoice_date,due_date,uuid,subtotal,tax,total,currency,status,incident_description,stage,signed_at,signed_by_name,loaded_at,loaded_by_name,receipt_path,receipt_name,payment_date,receipt_at,receipt_by_name,receipt_folio,receipt_uuid,payment_date_from_pdf,complement_path,complement_name,complement_at,complement_by_name,complement_verified,text_pages,has_text,created_at,created_by_name,updated_at,updated_by_name";
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.");
 // PDF ya subido por el navegador al bucket privado: factura (uuid.pdf), contrarecibo (cr-uuid.pdf) o complemento (cp-uuid.pdf).
@@ -23,8 +23,8 @@ export const uploadSchema = z.object({ file_path: filePath(""), file_name: fileN
 export const patchSchema = z.discriminatedUnion("action", [
   // Los cuadritos 2 y 3: firmada / autorizada y cargada al sistema.
   z.object({ action: z.literal("stage"), stage: z.enum(["firmada", "cargada"]) }).strict(),
-  // Contrarecibo con la fecha posible de cobro (ya cargada al sistema); después falta el complemento.
-  z.object({ action: z.literal("receipt"), file_path: filePath("cr-"), file_name: fileName, payment_date: day }).strict(),
+  // Contrarecibo (ya cargada al sistema): la fecha de pago se lee del PDF; solo se captura si el PDF no la trae.
+  z.object({ action: z.literal("receipt"), file_path: filePath("cr-"), file_name: fileName, payment_date: day.optional() }).strict(),
   // Complemento de pago: la factura queda cerrada.
   z.object({ action: z.literal("complement"), file_path: filePath("cp-"), file_name: fileName }).strict(),
 ]);
@@ -77,7 +77,12 @@ export async function readUploadedPdf(
 }
 
 export function invoiceDatabaseError(error: { code?: string; message: string }, context: string) {
-  if (error.code === "23505") return NextResponse.json({ error: "Ese archivo ya está registrado." }, { status: 409 });
+  if (error.code === "23505") {
+    return NextResponse.json(
+      { error: /folio/.test(error.message) ? "Ya existe una factura con ese número (folio)." : "Ese archivo ya está registrado." },
+      { status: 409 },
+    );
+  }
   if (error.code === "23514") {
     // Reglas de la base: el estado solo avanza; contrarecibo solo ya cargada al sistema; complemento solo con contrarecibo.
     const message = error.message.includes("solo avanza") ? error.message : "Ese paso no corresponde al estado actual de la factura.";
@@ -88,7 +93,7 @@ export function invoiceDatabaseError(error: { code?: string; message: string }, 
   if (error.code === "42501") return NextResponse.json({ error: "Tu rol no tiene permiso para realizar esta acción." }, { status: 403 });
   if (["42P01", "PGRST205", "42703", "PGRST204"].includes(error.code ?? "")) {
     return NextResponse.json(
-      { error: "Faltan migraciones de facturas en Supabase (hasta 202611250002_facturas_cierre_y_roles.sql)." },
+      { error: "Faltan migraciones de facturas en Supabase (hasta 202611300001_facturas_folio_y_contrarecibo.sql)." },
       { status: 503 },
     );
   }

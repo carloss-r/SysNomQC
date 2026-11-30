@@ -6,6 +6,7 @@ import { describeError, requestApi } from "@/lib/api-client";
 import { plantToday } from "@/lib/fuels";
 import {
   canDeleteInvoice,
+  daysUntil,
   formatMoney,
   groupSummaries,
   INVOICE_STAGE_LABELS,
@@ -74,7 +75,8 @@ function InvoicesScreen() {
 
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState("");
-  const [query, setQuery] = useState("");
+  // Los avisos de pago enlazan aquí con ?buscar=<folio>.
+  const [query, setQuery] = useState(() => (typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("buscar") ?? ""));
   const [filters, setFilters] = useState<InvoiceFilters>(EMPTY_FILTERS);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -276,7 +278,7 @@ function InvoicesScreen() {
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Buscar folio, UUID, archivo… (también: falta complemento, semana pasada, noviembre, >5000)"
+                placeholder="Buscar folio de factura (5356), folio fiscal, archivo… (también: falta complemento, semana pasada, noviembre, >5000)"
                 aria-label="Buscar facturas"
                 autoComplete="off"
               />
@@ -311,7 +313,7 @@ function InvoicesScreen() {
           <div className="table-scroll">
             <table className="employee-table">
               <thead>
-                <tr><th>Folio</th><th className="hide-tablet">Fecha factura</th><th className="hide-phone">Total</th><th title="Cuadritos: 1 enviada · 2 firmada · 3 cargada al sistema. Verde = hecho, rojo = pendiente.">Estado <small className="epp-muted">(1 enviada · 2 firmada · 3 al sistema)</small></th><th>Cierre</th><th>Acciones</th></tr>
+                <tr><th>Folio de factura</th><th className="hide-tablet">Fecha factura</th><th className="hide-phone">Total</th><th title="Cuadritos: 1 enviada · 2 firmada · 3 cargada al sistema. Verde = hecho, rojo = pendiente.">Estado <small className="epp-muted">(1 enviada · 2 firmada · 3 al sistema)</small></th><th>Cierre</th><th>Acciones</th></tr>
               </thead>
               <tbody>
                   {rows.map((row) => {
@@ -320,7 +322,7 @@ function InvoicesScreen() {
                       <tr key={row.id}>
                         <td>
                           <strong>{row.folio}</strong><br />
-                          <small className="epp-muted">Cargada {formatDay(uploadedOn(row))}{row.pdf_folio ? ` · PDF ${row.pdf_folio}` : ""}{row.has_text ? "" : " · PDF sin texto"}</small>
+                          <small className="epp-muted">Cargada {formatDay(uploadedOn(row))}{row.has_text ? "" : " · PDF sin texto"}</small>
                           <small className="epp-muted show-phone">{formatMoney(row.total)}</small>
                         </td>
                         <td className="hide-tablet">{formatDay(row.invoice_date)}</td>
@@ -330,6 +332,7 @@ function InvoicesScreen() {
                           <div className="invoice-badges">
                             <PaymentBadge invoice={row} />
                             {step !== "cerrada" && <small className="epp-muted">{STEP_TEXT[step]}</small>}
+                            {step === "complemento" && row.payment_date && <PaymentDue day={row.payment_date} today={today} />}
                           </div>
                         </td>
                         <td className="row-actions invoice-row-actions">
@@ -400,7 +403,7 @@ function InvoicesScreen() {
           onSaved={(saved) => {
             setDialog(null);
             if (dialog.kind === "receipt") {
-              notify("success", "Contrarecibo guardado", `Factura ${saved.folio}: ahora carga su complemento de pago para cerrarla.`);
+              notify("success", "Contrarecibo guardado", `Factura ${saved.folio}: coincide con la factura. Pago programado ${saved.payment_date ? formatDay(saved.payment_date) : "—"}; después carga su complemento de pago para cerrarla.`);
             } else if (saved.complement_verified === false) {
               notify("error", `Factura ${saved.folio} cerrada`, "Ojo: el complemento no menciona el UUID de la factura. Revísalo.");
             } else {
@@ -412,4 +415,11 @@ function InvoicesScreen() {
       )}
     </main>
   );
+}
+
+/** Fecha programada de pago (del contrarecibo): resalta si es hoy o ya pasó sin complemento. */
+function PaymentDue({ day, today }: { day: string; today: string }) {
+  const days = daysUntil(today, day);
+  const text = days < 0 ? `Pago programado ${formatDay(day)} · vencido` : days === 0 ? "Pago programado HOY" : `Pago ${formatDay(day)}${days <= 3 ? ` · en ${days} día${days === 1 ? "" : "s"}` : ""}`;
+  return days <= 0 ? <small className="inline-error">{text}</small> : <small className="epp-muted">{text}</small>;
 }

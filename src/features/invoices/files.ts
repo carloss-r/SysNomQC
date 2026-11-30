@@ -58,3 +58,16 @@ export function downloadText(fileName: string, text: string) {
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** Texto de un PDF elegido en el navegador (para revisar el contrarecibo antes de subirlo). Vacío si es escaneado. */
+export async function readPdfText(file: File): Promise<string> {
+  const { extractText, getDocumentProxy } = await import("unpdf");
+  // Sin eval: la política de seguridad de la app no lo permite.
+  const pdf = await getDocumentProxy(new Uint8Array(await file.arrayBuffer()), { isEvalSupported: false });
+  try {
+    const { text } = await extractText(pdf, { mergePages: false });
+    return (text as string[]).join(" ");
+  } finally {
+    void pdf.destroy();
+  }
+}

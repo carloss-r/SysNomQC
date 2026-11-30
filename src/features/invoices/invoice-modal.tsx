@@ -12,6 +12,7 @@ import { LoadingState } from "@/shared/ui/loading";
 import { downloadText, openInvoiceFile } from "./files";
 import { PdfPages } from "./pdf-pages";
 import { PaymentBadge, StageSquares } from "./stage-badge";
+import { CheckList, invoiceDataItems, savedReceiptItems } from "./checks";
 import type { Detected } from "./upload-modal";
 
 type Doc = "invoice" | "receipt" | "complement";
@@ -89,7 +90,7 @@ export function InvoiceModal({
 
   const text = full?.text_content ?? null;
   const events = full?.events ?? [];
-  const missing = detected ? [!detected.invoice_date && "fecha", !detected.total && "total", !detected.uuid && "UUID"].filter(Boolean) : [];
+  const missing = detected ? [!detected.invoice_date && "fecha", !detected.total && "total", !detected.uuid && "UUID", detected.folio === false && "número de factura"].filter(Boolean) : [];
 
   async function copyText() {
     try {
@@ -175,9 +176,9 @@ export function InvoiceModal({
                         : "Datos leídos del PDF. Compáralos; si el archivo es incorrecto, elimínala y vuelve a cargarla antes de firmarla."}
                   </p>
                 )}
+                <CheckList items={invoiceDataItems(invoice)} />
                 <div className="invoice-values">
-                  <Value label="Folio del sistema">{invoice.folio}</Value>
-                  <Value label="Folio en el PDF">{invoice.pdf_folio}</Value>
+                  <Value label="Folio (número de factura)">{invoice.folio}</Value>
                   <Value label="Fecha de la factura">{formatDay(invoice.invoice_date)}</Value>
                   <Value label="Vencimiento (PDF)">{invoice.due_date ? formatDay(invoice.due_date) : null}</Value>
                   <Value label="Folio fiscal (UUID)">{invoice.uuid}</Value>
@@ -188,9 +189,10 @@ export function InvoiceModal({
                   <Value label="Cargada">{formatDateTime(invoice.created_at)} · {invoice.created_by_name ?? "—"}</Value>
                 </div>
                 <h3 className="invoice-subtitle">Contrarecibo y cierre</h3>
+                {invoice.receipt_path && <CheckList title="Verificación del contrarecibo" items={savedReceiptItems(invoice)} />}
                 <div className="invoice-values">
                   <Value label="Contrarecibo">{invoice.receipt_name ? `${invoice.receipt_name} · ${invoice.receipt_by_name ?? "—"}` : "Pendiente"}</Value>
-                  <Value label="Fecha posible de cobro">{invoice.payment_date ? formatDay(invoice.payment_date) : null}</Value>
+                  <Value label="Fecha de pago (contrarecibo)">{invoice.payment_date ? formatDay(invoice.payment_date) : null}</Value>
                   <Value label="Complemento de pago">{invoice.complement_name ? `${invoice.complement_name} · ${invoice.complement_by_name ?? "—"}` : "Pendiente"}</Value>
                   <Value label="Verificación">
                     {!invoice.complement_path

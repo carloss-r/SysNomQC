@@ -2,10 +2,11 @@
 // Sin dependencias de servidor ni de navegador: lo usan la API y la pantalla.
 //
 // Flujo (migración 202611240002_facturas_flujo_pago.sql). Lo cargado del PDF ya no se modifica:
-//   1. Enviada (al cargar el PDF; la base le pone el folio FAC-00001)
+//   1. Enviada (al cargar el PDF; su folio es el número de la factura, p. ej. 5356: con él se busca)
 //   2. Firmada / autorizada
 //   3. Cargada al sistema
-//   → Contrarecibo (PDF) con la fecha posible de cobro: queda pendiente el complemento
+//   → Contrarecibo (PDF): debe traer el mismo número de factura y folio fiscal (UUID); si no, se rechaza.
+//     De él se lee la fecha programada de pago (avisos el día del pago). Queda pendiente el complemento
 //   → Complemento de pago (PDF): se verifica contra el UUID y la factura queda CERRADA.
 // Las facturas son nuestras: nosotros las cobramos. Cada semana se cierran las facturas que se cargaron en ella.
 
@@ -29,9 +30,9 @@ export const nextInvoiceStage = (stage: InvoiceStage): InvoiceStage | null =>
 
 export type Invoice = {
   id: number;
-  /** Folio del sistema (FAC-00001), lo asigna la base al cargarla. */
+  /** Folio = número de la factura que trae su PDF (p. ej. 5356). Único; con él se busca. FAC-00001 solo en facturas antiguas sin número. */
   folio: string;
-  /** Folio que trae el PDF (si se encontró). */
+  /** Número de factura tal como se leyó del PDF. */
   pdf_folio: string | null;
   file_path: string;
   file_name: string;
@@ -53,10 +54,15 @@ export type Invoice = {
   loaded_by_name: string | null;
   receipt_path: string | null;
   receipt_name: string | null;
-  /** Fecha posible de cobro (del contrarecibo). Solo informativa. */
+  /** Fecha programada de pago: se lee del contrarecibo ("programada a pago para el día 20/11/26"). Genera avisos. */
   payment_date: string | null;
   receipt_at: string | null;
   receipt_by_name: string | null;
+  /** Número de factura y folio fiscal que trae el contrarecibo (null: cargado antes de verificarse). */
+  receipt_folio: string | null;
+  receipt_uuid: string | null;
+  /** true: fecha leída del contrarecibo · false: capturada a mano · null: contrarecibo anterior. */
+  payment_date_from_pdf: boolean | null;
   complement_path: string | null;
   complement_name: string | null;
   complement_at: string | null;
@@ -173,11 +179,13 @@ function validDate(year: number, month: number, day: number): string | null {
   return `${year}-${pad(month)}-${pad(day)}`;
 }
 
-/** Primera fecha que aparece en el texto: 2026-11-10, 10/11/2026 (día primero), 10 de noviembre de 2026, 10-nov-2026. */
+/** Primera fecha que aparece en el texto: 2026-11-10, 10/11/2026 o 10/11/26 (día primero), 10 de noviembre de 2026, 10-nov-2026. */
 export function findDate(text: string): string | null {
   const patterns: [RegExp, (m: RegExpMatchArray) => string | null][] = [
     [/(\d{4})-(\d{2})-(\d{2})/, (m) => validDate(+m[1]!, +m[2]!, +m[3]!)],
     [/(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/, (m) => validDate(+m[3]!, +m[2]!, +m[1]!)],
+    // Año de dos dígitos (11/12/26), como lo traen los contrarecibos: siempre 20xx.
+    [/(?<!\d)(\d{1,2})[/.-](\d{1,2})[/.-](\d{2})(?!\d)/, (m) => validDate(2000 + +m[3]!, +m[2]!, +m[1]!)],
     [
       /(\d{1,2})(?:\s+de)?[\s/.-]+([a-záéíóú]{3,10})\.?(?:\s+de(?:l)?)?[\s/.-]+(\d{4})/i,
       (m) => {
@@ -245,11 +253,28 @@ function labeled(text: string, label: RegExp, value: RegExp): string | null {
   return match?.[1]?.trim() ?? null;
 }
 
+const UUID_PATTERN = /([0-9A-F]{8})\s*-\s*([0-9A-F]{4})\s*-\s*([0-9A-F]{4})\s*-\s*([0-9A-F]{4})\s*-\s*([0-9A-F]{12})(?![0-9A-F])/gi;
+
+/** Folios fiscales (UUID del SAT) del texto, sin repetir. Tolera saltos de línea dentro del UUID. */
+export function findUuids(text: string): string[] {
+  const found = new Set<string>();
+  for (const match of text.matchAll(UUID_PATTERN)) found.add(match.slice(1, 6).join("-").toUpperCase());
+  return Array.from(found);
+}
+
+const findUuid = (text: string) => findUuids(text)[0] ?? null;
+
+/** Compara folios sin importar mayúsculas, espacios, guiones ni ceros a la izquierda ("A-0057" = "a57"). */
+export function sameFolio(a: string | null, b: string | null): boolean {
+  const clean = (value: string) => value.toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/^([A-Z]*)0+(?=\d)/, "$1");
+  return a !== null && b !== null && clean(a) !== "" && clean(a) === clean(b);
+}
+
 /** Detecta los datos principales de la factura a partir de su texto (moneda nacional). Lo no encontrado queda en null. */
 export function parseInvoiceText(source: string): InvoiceFields {
   const text = source.replace(/\s+/g, " ").trim();
 
-  const uuid = text.match(/\b([0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12})\b/i)?.[1]?.toUpperCase() ?? null;
+  const uuid = findUuid(text);
 
   const dateLabel = /(?:fecha\s+(?:y\s+hora\s+)?(?:de\s+)?(?:emisi[oó]n|expedici[oó]n|factura(?:ci[oó]n)?)|fecha)/;
   const dateText = labeled(text, dateLabel, /(.{0,40})/);
@@ -257,8 +282,9 @@ export function parseInvoiceText(source: string): InvoiceFields {
   const dueText = labeled(text, /(?:fecha\s+(?:de\s+)?)?(?:vencimiento|vence|fecha\s+l[ií]mite(?:\s+de\s+pago)?)/, /(.{0,40})/);
   const due_date = dueText ? findDate(dueText) : null;
 
+  // Folio de la factura: el número de la esquina superior ("FACTURA 5356", "Folio: A-123", "No. de factura 88").
   const folio =
-    labeled(text, /(?:n[º°o.]?\s*(?:de\s+)?factura|folio(?!\s+fiscal)|factura\s+n[º°o.]?)/, /([A-Z0-9][A-Z0-9-]{0,30}[0-9])/) ?? null;
+    labeled(text, /(?:n[º°o.]?\s*(?:de\s+)?factura|folio(?!\s+fiscal)|factura\s+n[º°o.]?|\bfactura(?!\s+ser))/, /([A-Z]{0,5}-?\d[\d-]{0,30})\b/) ?? null;
 
   const totals = amountsAfter(text, /(?<!sub)total(?:\s+a\s+pagar|\s+factura|\s+neto|\s+general)?/);
   // Moneda nacional: si hay montos en varias monedas, se toman los que están en pesos.
@@ -275,6 +301,117 @@ export function parseInvoiceText(source: string): InvoiceFields {
     tax: tax?.value ?? null,
     total: total?.value ?? null,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Contrarecibo: trae el número de factura, su folio fiscal y la fecha programada de pago
+// ---------------------------------------------------------------------------
+
+export type ReceiptFields = {
+  /** Folios fiscales (UUID) que menciona el contrarecibo. */
+  uuids: string[];
+  /** Número de factura que menciona (el que va junto al folio fiscal). */
+  folio: string | null;
+  /** "Su factura será programada a pago para el día 20/11/26". */
+  payment_date: string | null;
+};
+
+const DATE_TOKEN = String.raw`\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}`;
+
+/** Lee el contrarecibo. Su texto viene desordenado (formato con rayas), así que se busca por cercanía. */
+export function parseReceiptText(source: string): ReceiptFields {
+  const text = source.replace(/\s+/g, " ").trim();
+  const uuids = findUuids(text);
+
+  // El número de factura va justo antes (o después) de su folio fiscal: "Estimado Proveedor 5356 A82150F2-…".
+  let folio: string | null = null;
+  const firstUuid = text.search(new RegExp(UUID_PATTERN.source, "i"));
+  if (firstUuid > 0) {
+    folio = text.slice(Math.max(0, firstUuid - 40), firstUuid).match(/([A-Z]{0,5}-?\d{1,15})\s*$/i)?.[1] ?? null;
+  }
+  folio ??= labeled(text, /(?:n[º°o.]?\s*(?:de\s+)?factura|folio(?!\s+fiscal)|factura\s+n[º°o.]?)/, /([A-Z]{0,5}-?\d[\d-]{0,30})\b/);
+
+  // Fecha de pago: la que acompaña a "programada a pago para el día". Primero después de la frase
+  // y, si el PDF la puso antes (como en el formato de Cruz Azul), la fecha inmediatamente anterior.
+  let payment_date: string | null = null;
+  const phrase = /(?:programad[ao]\s+(?:a|para)\s+(?:su\s+)?pago|fecha\s+(?:programada\s+)?de\s+pago|pago\s+para\s+el\s+d[ií]a)/i;
+  const at = text.search(phrase);
+  if (at >= 0) {
+    const after = text.slice(at).match(new RegExp(String.raw`^.{0,60}?d[ií]a\s*[_\s]*(${DATE_TOKEN})`, "i"))?.[1];
+    const before = Array.from(text.slice(Math.max(0, at - 60), at).matchAll(new RegExp(DATE_TOKEN, "g"))).at(-1)?.[0];
+    payment_date = (after && findDate(after)) || (before && findDate(before)) || null;
+  }
+  // Último recurso: la fecha más lejana del contrarecibo (la de pago siempre es posterior a la de factura y de recepción).
+  if (!payment_date) {
+    const dates = Array.from(text.matchAll(new RegExp(DATE_TOKEN, "g")), (match) => findDate(match[0])).filter((day): day is string => day !== null);
+    payment_date = dates.sort().at(-1) ?? null;
+  }
+
+  return { uuids, folio, payment_date };
+}
+
+/** ¿El PDF es una factura (CFDI timbrado) y no un contrarecibo? Evita "comparar" la factura consigo misma. */
+export const looksLikeCfdi = (text: string) =>
+  /representaci[oó]n\s+impresa\s+de\s+un\s+cfdi|sello\s+digital\s+del\s+(?:sat|cfdi)|cadena\s+original\s+del\s+complemento/i.test(text);
+
+/** Mensaje de la API cuando el contrarecibo no trae la fecha de pago: la pantalla entonces la pide a mano. */
+export const RECEIPT_DATE_MISSING = "No se encontró la fecha de pago en el contrarecibo. Captúrala tal como viene en el PDF.";
+
+/** Resultado de comparar el contrarecibo con su factura: cada dato con su estado (para los indicadores verde/rojo). */
+export type ReceiptCheck = {
+  folio: { ok: boolean | null; expected: string | null; found: string | null };
+  uuid: { ok: boolean | null; expected: string | null; found: string | null };
+  payment_date: string | null;
+  /** El PDF es la propia factura (CFDI), no un contrarecibo. */
+  isInvoice: boolean;
+  /** El PDF no trae texto (escaneado). */
+  noText: boolean;
+};
+
+export function checkReceipt(invoice: Pick<Invoice, "uuid" | "pdf_folio" | "folio">, receiptText: string): ReceiptCheck {
+  const expectedFolio = invoice.pdf_folio ?? (invoice.folio.startsWith("FAC-") ? null : invoice.folio);
+  const noText = !receiptText.trim();
+  const receipt = parseReceiptText(receiptText);
+  let foundFolio: string | null = receipt.folio;
+  if (expectedFolio && !sameFolio(foundFolio, expectedFolio)) {
+    // El número puede venir pegado a otros textos: cuenta si aparece como número suelto en el contrarecibo.
+    const tokens = receiptText.toUpperCase().match(/[A-Z]{0,5}-?\d+/g) ?? [];
+    const token = tokens.find((value) => sameFolio(value, expectedFolio));
+    if (token) foundFolio = token;
+  }
+  const expectedUuid = invoice.uuid?.toUpperCase() ?? null;
+  const foundUuid = expectedUuid && receipt.uuids.includes(expectedUuid) ? expectedUuid : (receipt.uuids[0] ?? null);
+  return {
+    folio: { ok: noText || !expectedFolio ? null : sameFolio(foundFolio, expectedFolio), expected: expectedFolio, found: foundFolio },
+    uuid: { ok: noText || !expectedUuid ? null : foundUuid === expectedUuid, expected: expectedUuid, found: foundUuid },
+    payment_date: receipt.payment_date,
+    isInvoice: looksLikeCfdi(receiptText),
+    noText,
+  };
+}
+
+/** Por qué se rechaza el contrarecibo (vacío = es de esta factura). Mismo criterio en la pantalla y en la API. */
+export function receiptProblems(check: ReceiptCheck): string[] {
+  if (check.noText) return ["El contrarecibo no trae texto (parece escaneado): no se puede comparar con la factura. Sube el PDF original."];
+  if (check.isInvoice) return ["Ese PDF es una factura (CFDI), no un contrarecibo. Sube el contrarecibo que entrega el cliente."];
+  if (!check.folio.expected && !check.uuid.expected) return ["La factura no tiene número de factura ni folio fiscal para comparar con el contrarecibo."];
+  const problems: string[] = [];
+  if (check.folio.ok === false) {
+    problems.push(check.folio.found
+      ? `El número de factura del contrarecibo (${check.folio.found}) no es el de la factura (${check.folio.expected}).`
+      : `El contrarecibo no menciona el número de factura ${check.folio.expected}.`);
+  }
+  if (check.uuid.ok === false) {
+    problems.push(check.uuid.found
+      ? `El folio fiscal del contrarecibo (${check.uuid.found}) no es el de la factura (${check.uuid.expected}).`
+      : "El contrarecibo no trae el folio fiscal (UUID).");
+  }
+  return problems;
+}
+
+/** Días entre hoy y la fecha programada de pago (negativo = ya pasó). */
+export function daysUntil(today: string, day: string): number {
+  return Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
 }
 
 // ---------------------------------------------------------------------------

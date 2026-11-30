@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { recordAudit } from "@/lib/audit";
 import { plantToday } from "@/lib/fuels";
 import { reportServerIncident } from "@/lib/incidents";
-import { canDeleteInvoice, complementMatches, invoiceStep, nextInvoiceStage, type Invoice } from "@/lib/invoices";
+import { canDeleteInvoice, checkReceipt, complementMatches, invoiceStep, nextInvoiceStage, RECEIPT_DATE_MISSING, receiptProblems, type Invoice } from "@/lib/invoices";
 import { BadJsonError, getAuthenticatedClient, readJson } from "../../employees/_server";
 import {
   actorName,
@@ -51,10 +51,10 @@ export async function PATCH(request: NextRequest, context: Context) {
     if (!input.success) return NextResponse.json({ error: "Revisa los datos del paso." }, { status: 400 });
     if (input.data.action !== "stage") uploaded = input.data.file_path;
 
-    const current = await auth.client.from("invoices").select("stage,status,uuid,invoice_date,receipt_path,complement_path").eq("id", id).maybeSingle();
+    const current = await auth.client.from("invoices").select("folio,stage,status,uuid,pdf_folio,invoice_date,receipt_path,complement_path").eq("id", id).maybeSingle();
     if (current.error) return invoiceDatabaseError(current.error, "leer antes del paso");
     if (!current.data) return NextResponse.json({ error: "La factura no existe." }, { status: 404 });
-    const invoice = current.data as Pick<Invoice, "stage" | "status" | "uuid" | "invoice_date" | "receipt_path" | "complement_path">;
+    const invoice = current.data as Pick<Invoice, "folio" | "stage" | "status" | "uuid" | "pdf_folio" | "invoice_date" | "receipt_path" | "complement_path">;
 
     // Cada paso solo cuando le toca (la base lo vuelve a revisar).
     const step = invoiceStep(invoice);
@@ -75,30 +75,46 @@ export async function PATCH(request: NextRequest, context: Context) {
       changes = input.data.stage === "firmada" ? { stage: "firmada", signed_at: now, signed_by_name: actor } : { stage: "cargada", loaded_at: now, loaded_by_name: actor };
       audit = { stage: input.data.stage };
     } else {
-      if (input.data.action === "receipt") {
-        const { payment_date } = input.data;
-        const today = plantToday();
-        const nextYear = `${Number(today.slice(0, 4)) + 1}${today.slice(4)}`;
-        if (payment_date < invoice.invoice_date || payment_date > nextYear) {
-          await removeFile(auth.client, input.data.file_path);
-          return NextResponse.json({ error: "La fecha de cobro debe ser posterior a la fecha de la factura y dentro del próximo año." }, { status: 400 });
-        }
-      }
       const pdf = await readUploadedPdf(auth.client, input.data.file_path);
       if ("response" in pdf) {
         uploaded = null;
         return pdf.response;
       }
       if (input.data.action === "receipt") {
+        // El contrarecibo se rebota si no es de esta factura: mismo número de factura y mismo folio fiscal (UUID).
+        const receiptPath = input.data.file_path;
+        const reject = (body: Record<string, unknown>, status: number) =>
+          removeFile(auth.client, receiptPath).then(() => {
+            uploaded = null;
+            return NextResponse.json(body, { status });
+          });
+        const check = checkReceipt(invoice, pdf.plain);
+        const problems = receiptProblems(check);
+        if (problems.length > 0) {
+          return reject({ error: check.noText || check.isInvoice ? problems[0] : `El contrarecibo no corresponde a esta factura. ${problems.join(" ")}` }, 422);
+        }
+        // Fecha programada de pago: la del PDF; la capturada solo cuenta si el PDF no la trae.
+        const payment_date = check.payment_date ?? input.data.payment_date ?? null;
+        if (!payment_date) {
+          return reject({ error: RECEIPT_DATE_MISSING }, 422);
+        }
+        const today = plantToday();
+        const nextYear = `${Number(today.slice(0, 4)) + 1}${today.slice(4)}`;
+        if (payment_date < invoice.invoice_date || payment_date > nextYear) {
+          return reject({ error: "La fecha de pago debe ser posterior a la fecha de la factura y dentro del próximo año." }, 400);
+        }
         changes = {
           receipt_path: input.data.file_path,
           receipt_name: input.data.file_name,
           receipt_text: pdf.text,
-          payment_date: input.data.payment_date,
+          payment_date,
           receipt_at: now,
           receipt_by_name: actor,
+          receipt_folio: check.folio.found,
+          receipt_uuid: check.uuid.found,
+          payment_date_from_pdf: check.payment_date !== null,
         };
-        audit = { receipt: input.data.file_name, payment_date: input.data.payment_date };
+        audit = { receipt: input.data.file_name, payment_date, payment_date_from_pdf: check.payment_date !== null, folio: check.folio.found, uuid: check.uuid.found };
       } else {
         // Verificación: el complemento de pago debe mencionar el UUID (folio fiscal) de la factura.
         const verified = complementMatches(invoice.uuid, pdf.plain);

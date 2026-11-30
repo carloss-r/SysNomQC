@@ -2,7 +2,7 @@
 // Sin dependencias de servidor ni de navegador (se prueba con node).
 //
 // Ejemplos:
-//   "FAC-00012"                  folio del sistema, folio del PDF, UUID, archivos o quién la cargó
+//   "5356"                       folio (número de factura), folio fiscal (UUID), archivos o quién la cargó
 //   "falta complemento"          estado (por firmar, por cargar, falta contrarecibo, falta complemento,
 //                                cerradas, abiertas, incidente)
 //   "esta semana" · "semana pasada" · "este mes" · "mes pasado" · "hoy" · "ayer"
@@ -233,12 +233,17 @@ export function matchesInvoiceQuery(invoice: Invoice, query: InvoiceQuery): bool
         .filter(Boolean)
         .join(" "),
     );
-    // El folio se encuentra también sin ceros ni guion: "fac12", "12" o "fac-00012".
+    // El folio (número de factura) se encuentra exacto y sin ceros a la izquierda: "5356" o "05356".
+    // Las facturas antiguas con folio FAC-00012 también con "fac12" o "12".
     const folioDigits = invoice.folio.replace(/\D/g, "").replace(/^0+/, "");
     for (const term of query.terms) {
       const digits = term.replace(/^fac-?/, "").replace(/^0+/, "");
-      const isFolio = /^(fac-?)?\d+$/.test(term) && digits === folioDigits;
-      if (!isFolio && !haystack.includes(term)) return false;
+      // Un número solo es búsqueda por folio: exacto, para no traer facturas cuyo folio fiscal contiene esos dígitos.
+      if (/^(fac-?)?\d+$/.test(term)) {
+        if (digits !== folioDigits) return false;
+        continue;
+      }
+      if (!haystack.includes(term)) return false;
     }
   }
   return true;

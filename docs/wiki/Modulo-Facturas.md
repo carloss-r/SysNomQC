@@ -15,7 +15,7 @@ Roles (se asignan en *Usuarios y roles*): **Cuentas por cobrar** (`invoices.view
 
 La factura se carga del PDF y **así se queda**: no hay edición de datos. La base lo garantiza con el trigger `invoices_guard` (solo deja escribir los pasos del flujo, cada uno una sola vez y en orden). Si se subió el PDF equivocado, se elimina **antes de firmarla** y se vuelve a cargar; después solo el Super administrador puede eliminarla.
 
-- **Folio**: lo pone la base al cargarla, consecutivo (`FAC-00001`, trigger `invoices_assign_folio`). El folio que trae el PDF se guarda aparte (`pdf_folio`).
+- **Folio = número de la factura**: el que trae el PDF en la esquina superior (p. ej. `5356`); lo asigna el trigger `invoices_assign_folio` a partir de `pdf_folio` y es único. Con ese número se buscan y revisan las facturas. Solo las facturas antiguas sin número legible conservan `FAC-00001` (migración `202611300001_facturas_folio_y_contrarecibo.sql`).
 - **Moneda**: siempre nacional (MXN). Ya no se captura emisor ni moneda.
 
 ## Flujo
@@ -25,10 +25,18 @@ La factura se carga del PDF y **así se queda**: no hay edición de datos. La ba
    1. **Enviada**: al cargarla.
    2. **Firmada / autorizada**: botón *Firmada*.
    3. **Cargada al sistema**: botón *Cargada al sistema*.
-3. **Contrarecibo** (ya cargada al sistema): se sube el PDF y se captura la **fecha posible de cobro** (queda como dato del contrarecibo). Después **falta el complemento**.
+3. **Contrarecibo** (ya cargada al sistema): se sube el PDF y se **compara con la factura**: debe traer el mismo **número de factura** (el de la esquina superior, p. ej. `FACTURA 5356`) y el mismo **folio fiscal (UUID)**. Si no coinciden, si el PDF no trae texto o si es la propia factura (CFDI), se **rechaza** y el archivo se borra. La **fecha programada de pago** se lee del PDF ("Su factura será programada a pago para el día 20/11/26", formato dd/mm/aa); solo si no se puede leer se pide a mano. El contrarecibo se revisa **en el momento de elegir el PDF** (en el navegador) con indicadores verde/rojo: *Folio de factura coincide*, *Folio fiscal coincide* y *Fecha de pago*; si algo sale en rojo no se puede guardar. La API repite la revisión y guarda lo verificado (`receipt_folio`, `receipt_uuid`, `payment_date_from_pdf`), que se muestra en el detalle de la factura. Después **falta el complemento**.
 4. **Complemento de pago** (con contrarecibo): se sube el PDF; se verifica que mencione el **UUID** de la factura (`complement_verified`: sí / no / no se pudo revisar) y la factura queda **cerrada** (con el complemento se da prácticamente por cobrada).
 
 Estado en la lista: *En trámite* → *Falta contrarecibo* → *Falta complemento* → *Cerrada*. No hay estados de por cobrar, pago programado ni atrasado.
+
+### Al cargar la factura
+
+Del PDF se leen el **número de factura** y el **folio fiscal (UUID)**; son los datos que después se comparan con el contrarecibo. Si falta alguno (o el PDF es escaneado) la factura se rechaza, y también si ese folio fiscal ya está registrado.
+
+### Avisos de pago
+
+Mientras una factura tiene contrarecibo y no tiene complemento, la campana (`/notificaciones`, tipo *Pago de factura*) avisa a quien tiene `invoices.view`: 3 días antes (menor), **el día del pago** (importante) y si la fecha ya pasó sin complemento (grave). En la lista, la columna *Cierre* muestra la fecha de pago y la resalta si es hoy o ya venció.
 
 ## Historial
 
@@ -40,7 +48,8 @@ Sin pestañas: una lista y un buscador (`src/lib/invoice-search.ts`) que entiend
 
 | Escribes | Busca |
 | --- | --- |
-| `FAC-00012`, `12`, `fac12`, texto | Folio del sistema, folio del PDF, UUID, nombres de archivo o quién hizo cada paso |
+| `5356` (número) | Folio de factura exacto (sin ceros a la izquierda); las antiguas también con `FAC-00012` / `fac12` |
+| texto | Folio fiscal (UUID), nombres de archivo o quién hizo cada paso |
 | `por firmar`, `por cargar`, `falta contrarecibo`, `falta complemento`, `cerradas`, `abiertas`, `incidente` | Estado de la factura |
 | `esta semana`, `semana pasada`, `este mes`, `mes pasado`, `hoy`, `ayer` | Día de carga al sistema |
 | `noviembre`, `nov 2026`, `2026-11`, `11/2026` · `24/11`, `24/11/2026` · `semana 24/11` | Un mes · un día · la semana (lunes a domingo) de ese día |

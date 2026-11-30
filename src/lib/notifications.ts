@@ -12,7 +12,8 @@ export type NotificationKind =
   | "employee_data"
   | "employee_contact"
   | "fuel_semaphore"
-  | "fuel_permit";
+  | "fuel_permit"
+  | "invoice_payment";
 
 /** Lo emite la pantalla de EPP al registrar un movimiento, para revisar los avisos sin esperar. */
 export const EPP_CHANGED_EVENT = "epp:changed";
@@ -39,6 +40,7 @@ export type NotificationsResponse = {
     inventory: NotificationSourceStatus;
     purchases: NotificationSourceStatus;
     fuels: NotificationSourceStatus;
+    invoices: NotificationSourceStatus;
   };
   checked_at: string;
 };
@@ -60,6 +62,7 @@ export const KIND_LABELS: Record<NotificationKind, string> = {
   employee_contact: "Datos de contacto",
   fuel_semaphore: "Semáforo SEMARNAT",
   fuel_permit: "Permiso SEMARNAT",
+  invoice_payment: "Pago de factura",
 };
 
 const SEVERITY_ORDER: Record<NotificationSeverity, number> = { critical: 0, important: 1, minor: 2 };
@@ -316,4 +319,41 @@ export function fuelNotifications(semaphore: FuelSemaphoreRow | null, permits: F
     });
   }
   return items;
+}
+
+// ---------------------------------------------------------------------------
+// Facturas: fecha programada de pago del contrarecibo (mientras no llegue el complemento de pago)
+// ---------------------------------------------------------------------------
+
+/** Días antes de la fecha de pago en que empieza el aviso. */
+export const INVOICE_PAYMENT_WARNING_DAYS = 3;
+
+export type InvoicePaymentRow = { id: number; folio: string; pdf_folio: string | null; total: number | null; payment_date: string; days: number };
+
+const money = (value: number | null) =>
+  value === null ? "" : ` · ${new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(value)}`;
+
+export function invoicePaymentNotifications(rows: InvoicePaymentRow[]): AppNotification[] {
+  return rows.map((row) => {
+    const day = row.payment_date.split("-").reverse().join("/");
+    const name = `${row.folio}${row.pdf_folio ? ` (factura ${row.pdf_folio})` : ""}`;
+    const state = row.days < 0 ? "vencido" : row.days === 0 ? "hoy" : "proximo";
+    return {
+      // El estado va en el id: al llegar el día (o pasarse) vuelve a avisar aunque se haya descartado antes.
+      id: `invoice_payment:${row.id}:${row.payment_date}:${state}`,
+      kind: "invoice_payment" as const,
+      severity: state === "vencido" ? ("critical" as const) : state === "hoy" ? ("important" as const) : ("minor" as const),
+      title:
+        state === "vencido"
+          ? `Pago vencido sin complemento: ${name}`
+          : state === "hoy"
+            ? `Hoy se programa el pago de ${name}`
+            : `Pago programado en ${row.days} día${row.days === 1 ? "" : "s"}: ${name}`,
+      detail:
+        state === "vencido"
+          ? `Debió pagarse el ${day} según el contrarecibo${money(row.total)}. Verifica el pago y carga el complemento.`
+          : `Fecha de pago del contrarecibo: ${day}${money(row.total)}. Verifica que se pague ese día y carga el complemento.`,
+      href: `/facturas?buscar=${encodeURIComponent(row.folio)}`,
+    };
+  });
 }
