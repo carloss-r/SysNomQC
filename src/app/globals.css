@@ -1099,3 +1099,33 @@ a.signed-user:hover, a.signed-user:focus-visible { background: rgb(255 255 255 /
 .invoice-check-bad { border-color: var(--red-line); color: var(--red-text); background: var(--red-bg); }
 .invoice-check-warn { border-color: var(--gold-line); color: var(--gold-text); background: var(--gold-bg); }
 .invoice-check-unknown { border-color: var(--line-strong); color: var(--ink-soft); background: var(--surface); }
+
+/* Facturas: ventana de comparación (factura contra contrarecibo / complemento) */
+.invoice-compare { display: grid; overflow: hidden; border: 1px solid var(--line); border-radius: 9px; font-size: 13px; }
+.invoice-compare-row { display: grid; grid-template-columns: minmax(96px, .8fr) minmax(0, 1.2fr) minmax(0, 1.2fr) 112px; gap: 10px; align-items: center; padding: 9px 11px; border-top: 1px solid var(--line); }
+.invoice-compare-row > span { min-width: 0; overflow-wrap: anywhere; }
+.invoice-compare-head { border-top: 0; color: var(--muted); background: var(--surface-3); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+.invoice-compare-label { display: grid; gap: 1px; font-weight: 600; color: var(--ink); }
+.invoice-compare-label small { color: var(--muted); font-size: 11px; font-weight: 400; }
+.invoice-compare-state { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; font-size: 12px; }
+.invoice-compare-ok { background: var(--green-bg); }
+.invoice-compare-ok .invoice-compare-state { color: var(--green-text); }
+.invoice-compare-bad { background: var(--red-bg); }
+.invoice-compare-bad .invoice-compare-state { color: var(--red-text); }
+.invoice-compare-warn { background: var(--gold-bg); }
+.invoice-compare-warn .invoice-compare-state { color: var(--gold-text); }
+.invoice-compare-unknown .invoice-compare-state { color: var(--muted); }
+.invoice-compare-verdict { display: flex; gap: 9px; align-items: center; padding: 11px 13px; border: 1px solid; border-radius: 9px; font-size: 13.5px; font-weight: 700; }
+.invoice-compare-verdict.ok { border-color: var(--green-line); color: var(--green-text); background: var(--green-bg); }
+.invoice-compare-verdict.bad { border-color: var(--red-line); color: var(--red-text); background: var(--red-bg); }
+.invoice-step-drop { display: flex; flex: 1; min-height: 320px; flex-direction: column; align-items: center; justify-content: center; gap: 10px; margin: 12px; padding: 24px; border: 2px dashed var(--line-strong); border-radius: 10px; color: var(--muted); text-align: center; transition: border-color .15s, background .15s; }
+.invoice-step-drop.dragging { border-color: var(--focus); background: var(--green-bg); }
+.invoice-step-file { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); font-size: 12.5px; }
+.invoice-step-side { display: flex; min-width: 0; flex-direction: column; gap: 12px; }
+@media (max-width: 760px) {
+  .invoice-compare-row { grid-template-columns: 1fr 1fr; }
+  .invoice-compare-head { display: none; }
+  .invoice-compare-label { grid-column: 1 / -1; }
+  .invoice-compare-row > span[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: 10.5px; font-weight: 600; }
+  .invoice-compare-state { grid-column: 1 / -1; }
+}

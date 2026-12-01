@@ -12,7 +12,7 @@ import { LoadingState } from "@/shared/ui/loading";
 import { downloadText, openInvoiceFile } from "./files";
 import { PdfPages } from "./pdf-pages";
 import { PaymentBadge, StageSquares } from "./stage-badge";
-import { CheckList, invoiceDataItems, savedReceiptItems } from "./checks";
+import { CheckList, CompareTable, invoiceDataItems, savedReceiptRows } from "./checks";
 import type { Detected } from "./upload-modal";
 
 type Doc = "invoice" | "receipt" | "complement";
@@ -32,7 +32,9 @@ function eventDetail(event: InvoiceEvent): string {
   const detail = event.detail ?? {};
   const parts: string[] = [];
   if (typeof detail.archivo === "string") parts.push(detail.archivo);
-  if (typeof detail.fecha_pago === "string") parts.push(`cobro previsto ${formatDay(detail.fecha_pago)}`);
+  if (typeof detail.fecha_pago === "string") parts.push(`pago programado ${formatDay(detail.fecha_pago)}`);
+  if (typeof detail.folio_contrarecibo === "string") parts.push(`folio ${detail.folio_contrarecibo} coincide`);
+  if (typeof detail.folio_fiscal === "string" && event.event === "contrarecibo") parts.push("folio fiscal coincide");
   if (detail.verificado === true) parts.push("UUID verificado");
   if (detail.verificado === false) parts.push("no menciona el UUID de la factura");
   return parts.join(" · ");
@@ -189,7 +191,14 @@ export function InvoiceModal({
                   <Value label="Cargada">{formatDateTime(invoice.created_at)} · {invoice.created_by_name ?? "—"}</Value>
                 </div>
                 <h3 className="invoice-subtitle">Contrarecibo y cierre</h3>
-                {invoice.receipt_path && <CheckList title="Verificación del contrarecibo" items={savedReceiptItems(invoice)} />}
+                {invoice.receipt_path && (
+                  <>
+                    {invoice.receipt_folio === null && invoice.receipt_uuid === null && (
+                      <p className="field-hint">Contrarecibo cargado antes de la verificación automática: compáralo con la pestaña «Contrarecibo».</p>
+                    )}
+                    <CompareTable documentLabel="Contrarecibo" rows={savedReceiptRows(invoice)} />
+                  </>
+                )}
                 <div className="invoice-values">
                   <Value label="Contrarecibo">{invoice.receipt_name ? `${invoice.receipt_name} · ${invoice.receipt_by_name ?? "—"}` : "Pendiente"}</Value>
                   <Value label="Fecha de pago (contrarecibo)">{invoice.payment_date ? formatDay(invoice.payment_date) : null}</Value>

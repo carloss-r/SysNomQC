@@ -32,7 +32,7 @@ export const metadata: Metadata = {
 };
 
 // Datos para Google: la organización (nombre, logo para la ficha lateral) y el nombre del sitio en los resultados.
-// Si la cooperativa tiene Facebook, LinkedIn, etc., agrega sus enlaces en `sameAs`: ayudan a que Google arme la ficha.
+// Si Quinta Generación tiene Facebook, LinkedIn, etc., agrega sus enlaces en `sameAs`: ayudan a que Google arme la ficha.
 const SAME_AS: string[] = [];
 const ORGANIZATION_JSON_LD = JSON.stringify({
   "@context": "https://schema.org",
@@ -42,7 +42,7 @@ const ORGANIZATION_JSON_LD = JSON.stringify({
       "@id": `${siteUrl()}/#organizacion`,
       name: SITE_NAME,
       legalName: "Cooperativa Quinta Generación, S.C. de R.L. de C.V.",
-      alternateName: ["Quinta Generación", "Cooperativa Quinta Generacion", "Quinta Generacion"],
+      alternateName: ["Quinta Generacion", "Cooperativa Quinta Generación", "Cooperativa Quinta Generacion"],
       url: `${siteUrl()}/`,
       logo: {
         "@type": "ImageObject",

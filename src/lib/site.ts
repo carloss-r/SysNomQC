@@ -11,6 +11,6 @@ export function siteUrl(): string {
   return "http://localhost:3000";
 }
 
-export const SITE_NAME = "Cooperativa Quinta Generación";
+export const SITE_NAME = "Quinta Generación";
 export const SITE_DESCRIPTION =
-  "Sistema interno de la Cooperativa Quinta Generación. Acceso solo para personal autorizado.";
+  "Sistema interno de Quinta Generación. Acceso solo para personal autorizado.";

@@ -118,6 +118,12 @@ export async function PATCH(request: NextRequest, context: Context) {
       } else {
         // Verificación: el complemento de pago debe mencionar el UUID (folio fiscal) de la factura.
         const verified = complementMatches(invoice.uuid, pdf.plain);
+        // Se rebota si trae texto y no menciona el folio fiscal: es de otra factura.
+        if (verified === false) {
+          await removeFile(auth.client, input.data.file_path);
+          uploaded = null;
+          return NextResponse.json({ error: `El complemento no menciona el folio fiscal de la factura (${invoice.uuid}). Revisa que sea el de la factura ${invoice.folio}.` }, { status: 422 });
+        }
         changes = {
           complement_path: input.data.file_path,
           complement_name: input.data.file_name,

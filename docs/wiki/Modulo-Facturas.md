@@ -26,9 +26,21 @@ La factura se carga del PDF y **así se queda**: no hay edición de datos. La ba
    2. **Firmada / autorizada**: botón *Firmada*.
    3. **Cargada al sistema**: botón *Cargada al sistema*.
 3. **Contrarecibo** (ya cargada al sistema): se sube el PDF y se **compara con la factura**: debe traer el mismo **número de factura** (el de la esquina superior, p. ej. `FACTURA 5356`) y el mismo **folio fiscal (UUID)**. Si no coinciden, si el PDF no trae texto o si es la propia factura (CFDI), se **rechaza** y el archivo se borra. La **fecha programada de pago** se lee del PDF ("Su factura será programada a pago para el día 20/11/26", formato dd/mm/aa); solo si no se puede leer se pide a mano. El contrarecibo se revisa **en el momento de elegir el PDF** (en el navegador) con indicadores verde/rojo: *Folio de factura coincide*, *Folio fiscal coincide* y *Fecha de pago*; si algo sale en rojo no se puede guardar. La API repite la revisión y guarda lo verificado (`receipt_folio`, `receipt_uuid`, `payment_date_from_pdf`), que se muestra en el detalle de la factura. Después **falta el complemento**.
-4. **Complemento de pago** (con contrarecibo): se sube el PDF; se verifica que mencione el **UUID** de la factura (`complement_verified`: sí / no / no se pudo revisar) y la factura queda **cerrada** (con el complemento se da prácticamente por cobrada).
+4. **Complemento de pago** (con contrarecibo): se sube el PDF; debe mencionar el **folio fiscal (UUID)** de la factura o se **rechaza**. Si el PDF no trae texto se guarda sin verificar (`complement_verified` = null). Con él la factura queda **cerrada**.
 
 Estado en la lista: *En trámite* → *Falta contrarecibo* → *Falta complemento* → *Cerrada*. No hay estados de por cobrar, pago programado ni atrasado.
+
+### Ventana de revisión (contrarecibo y complemento)
+
+Al cargar un contrarecibo o un complemento se abre una ventana amplia:
+
+- **Izquierda, vista previa**: el PDF elegido (se puede arrastrar o seleccionar) dibujado antes de subirlo, con pestañas para ver la **factura** y, en el complemento, el **contrarecibo** y compararlos.
+- **Derecha, comparación**: tabla *Dato · Factura · Documento · Estado* con indicadores verde (coincide), rojo (no coincide), ámbar (revisar) o gris (sin comparar), y un veredicto arriba.
+  - Contrarecibo: folio de factura, folio fiscal, fecha de pago (y el total de la factura como referencia).
+  - Complemento: folio fiscal (obligatorio), folio de factura, total pagado y fecha de pago contra la programada.
+- Con algo en rojo el botón de guardar queda bloqueado; la API repite la revisión.
+
+En el detalle de cada factura, la sección *Contrarecibo y cierre* muestra la misma tabla con lo que se verificó.
 
 ### Al cargar la factura
 

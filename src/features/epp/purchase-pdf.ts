@@ -55,9 +55,9 @@ export async function downloadPurchasePdf(requests: EppPurchaseRequest[], genera
   if (logo) doc.addImage(logo, "JPEG", margin, y, 20, 20);
   const left = margin + (logo ? 25 : 0);
   y += 6;
-  text("COOPERATIVA QUINTA GENERACIÓN", left, 12, "bold", GREEN);
+  text("QUINTA GENERACIÓN", left, 12, "bold", GREEN);
   y += 4.5;
-  text("S.C. DE R.L. DE C.V.", left, 8, "bold", GOLD);
+  text("Seguridad e higiene · Equipo de protección personal", left, 8, "bold", GOLD);
   y += 6.5;
   text(requests.length === 1 ? "Solicitud de compra de EPP" : "Solicitudes de compra de EPP", left, 14, "bold");
   text(formatDay(new Date().toISOString()), pageW - margin, 8, "normal", MUTED, "right");
