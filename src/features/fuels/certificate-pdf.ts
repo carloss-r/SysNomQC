@@ -34,9 +34,9 @@ export async function downloadCertificatePdf(reception: FuelReception, chlorine:
   if (logo) doc.addImage(logo, "JPEG", margin, y, 22, 22);
   const left = margin + (logo ? 27 : 0);
   y += 6;
-  text("COOPERATIVA QUINTA GENERACIÓN", left, 13, "bold", GREEN);
+  text("QUINTA GENERACIÓN", left, 13, "bold", GREEN);
   y += 4.5;
-  text("S.C. DE R.L. DE C.V.  ·  Ecología · Combustibles alternos", left, 8, "bold", GOLD);
+  text("Ecología · Combustibles alternos", left, 8, "bold", GOLD);
   y += 8;
   text("CERTIFICADO DE RECEPCIÓN", left, 16, "bold");
   y -= 12;

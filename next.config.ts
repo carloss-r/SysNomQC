@@ -62,8 +62,8 @@ const securityHeaders = [
   { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
 ];
 
-// Todo menos la portada, robots.txt, sitemap.xml y el logo queda fuera de Google.
-const NOINDEX_SOURCE = "/:path((?!robots\\.txt$|sitemap\\.xml$|favicon\\.ico$|icon\\.png$|apple-icon\\.png$|logo-cooperativa\\.jpg$).+)";
+// Todo menos la portada, robots.txt, sitemap.xml, el logo y las fotos de la portada queda fuera de Google.
+const NOINDEX_SOURCE = "/:path((?!robots\\.txt$|sitemap\\.xml$|favicon\\.ico$|icon\\.png$|apple-icon\\.png$|logo-cooperativa\\.jpg$|_next/image$|_next/static/media/).+)";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,

@@ -18,7 +18,7 @@ import { Spinner } from "@/shared/ui/loading";
 function Splash({ message }: { message: string }) {
   return (
     <main className="screen-center">
-      <Image className="splash-logo" src="/logo-cooperativa.jpg" alt="Cooperativa Quinta Generación" width={104} height={104} priority />
+      <Image className="splash-logo" src="/logo-cooperativa.jpg" alt="Quinta Generación" width={104} height={104} priority />
       <p>{message}</p>
     </main>
   );
@@ -55,7 +55,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (status === "error") {
     return (
       <main className="screen-center">
-        <Image className="splash-logo" src="/logo-cooperativa.jpg" alt="Cooperativa Quinta Generación" width={80} height={80} />
+        <Image className="splash-logo" src="/logo-cooperativa.jpg" alt="Quinta Generación" width={80} height={80} />
         <h1>No se pudo verificar tu cuenta</h1>
         <p>{authError}</p>
         <div className="shell-actions">
@@ -92,11 +92,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <Menu size={22} />
             </button>
-            <Link className="brand" href="/personal" aria-label="Cooperativa Quinta Generación, inicio">
+            <Link className="brand" href="/personal" aria-label="Quinta Generación, inicio">
               <Image src="/logo-cooperativa.jpg" alt="" width={52} height={52} priority />
               <span className="brand-copy">
-                <strong>COOPERATIVA QUINTA GENERACIÓN</strong>
-                <small>S.C. DE R.L. DE C.V.</small>
+                <strong>QUINTA GENERACIÓN</strong>
               </span>
             </Link>
           </div>
@@ -121,7 +120,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {children}
 
       <footer className="app-footer">
-        <span>© 2026 Cooperativa Quinta Generación S.C. de R.L. de C.V.</span>
+        <span>© 2026 Quinta Generación</span>
       </footer>
     </div>
     </NotificationsProvider>

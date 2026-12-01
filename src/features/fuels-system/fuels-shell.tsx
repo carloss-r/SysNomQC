@@ -176,7 +176,7 @@ function ScaFrame({ children }: { children: ReactNode }) {
           </div>
         </header>
         <div className="sca-content">{children}</div>
-        <footer className="sca-footer sca-mono">SCA · Cooperativa Quinta Generación · límite SEMARNAT 30 %</footer>
+        <footer className="sca-footer sca-mono">SCA · Quinta Generación · límite SEMARNAT 30 %</footer>
       </div>
     </div>
   );

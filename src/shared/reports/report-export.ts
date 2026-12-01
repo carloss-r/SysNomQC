@@ -25,9 +25,9 @@ export type Report = {
   fileName: string;
 };
 
-const ORG = "COOPERATIVA QUINTA GENERACIÓN";
-const ORG_SUB = "S.C. DE R.L. DE C.V.  ·  Seguridad e higiene · Equipo de protección personal";
-const orgSub = (report: Report) => (report.subtitle ? `S.C. DE R.L. DE C.V.  ·  ${report.subtitle}` : ORG_SUB);
+const ORG = "QUINTA GENERACIÓN";
+const ORG_SUB = "Seguridad e higiene · Equipo de protección personal";
+const orgSub = (report: Report) => (report.subtitle ? report.subtitle : ORG_SUB);
 
 const GREEN: [number, number, number] = [11, 93, 42];
 const GOLD: [number, number, number] = [197, 155, 39];

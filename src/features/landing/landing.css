@@ -204,7 +204,7 @@ html:has(.landing) { scroll-behavior: smooth; scroll-padding-top: 72px; }
 @keyframes breathe { 50% { transform: scale(1.03); } }
 
 /* Servicios */
-.landing-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+.landing-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
 .landing-card {
   position: relative; padding: 26px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); overflow: hidden;
   transition: opacity .9s var(--ease), transform .9s var(--ease), box-shadow .35s, border-color .35s;
@@ -228,6 +228,21 @@ html:has(.landing) { scroll-behavior: smooth; scroll-padding-top: 72px; }
 .landing-section.wood { background: linear-gradient(180deg, var(--canvas), color-mix(in srgb, #d9b98a 16%, var(--canvas))); }
 .landing-gallery { display: grid; grid-template-columns: repeat(2, 1fr); gap: clamp(18px, 3vw, 36px); align-items: start; }
 .landing-gallery > div:nth-child(2) { margin-top: 48px; }
+
+/* Preguntas frecuentes */
+.landing-faq { display: grid; gap: 12px; }
+.landing-faq details {
+  border: 1px solid var(--line); border-radius: 16px; background: var(--surface);
+  transition: opacity .9s var(--ease), transform .9s var(--ease), border-color .3s, box-shadow .3s;
+}
+.landing-faq details[open] { border-color: var(--green-line); box-shadow: var(--shadow); }
+.landing-faq summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 22px; cursor: pointer; list-style: none; }
+.landing-faq summary::-webkit-details-marker { display: none; }
+.landing-faq summary h3 { font-size: 17px; }
+.landing-faq summary svg { flex: none; color: var(--green-text); transition: transform .35s var(--ease); }
+.landing-faq details[open] summary svg { transform: rotate(45deg); }
+.landing-faq summary:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; border-radius: 16px; }
+.landing-faq details p { padding: 0 22px 20px; color: var(--ink-soft); animation: rise .45s var(--ease); }
 
 /* Valores */
 .landing-values { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin: 0 auto; padding: 0; list-style: none; }

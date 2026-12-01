@@ -12,7 +12,7 @@ export function ForcePasswordScreen() {
     <main className="login-page">
       <section className="login-panel account-force">
         <div className="login-brand">
-          <Image src="/logo-cooperativa.jpg" alt="Logotipo de Cooperativa Quinta Generación" width={72} height={72} priority />
+          <Image src="/logo-cooperativa.jpg" alt="Logotipo de Quinta Generación" width={72} height={72} priority />
         </div>
         <p className="eyebrow">SEGURIDAD DE TU CUENTA</p>
         <h1>Crea tu nueva contraseña</h1>

@@ -21,11 +21,11 @@ export function LoginScreen() {
     <main className="login-page">
       <section className="login-panel">
         <div className="login-brand">
-          <Image src="/logo-cooperativa.jpg" alt="Logotipo de Cooperativa Quinta Generación" width={92} height={92} priority />
+          <Image src="/logo-cooperativa.jpg" alt="Logotipo de Quinta Generación" width={92} height={92} priority />
         </div>
         <p className="eyebrow">SISTEMA DE CONTROL OPERATIVO</p>
         <h1>Gestión de Personal</h1>
-        <p className="login-copy">Ingresa con tu cuenta autorizada para consultar los expedientes de la cooperativa.</p>
+        <p className="login-copy">Ingresa con tu cuenta autorizada para consultar los expedientes de Quinta Generación.</p>
 
         <form onSubmit={handleSubmit} className="login-form">
           <Field label="Usuario o correo electrónico" required>
@@ -38,7 +38,7 @@ export function LoginScreen() {
               maxLength={150}
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              placeholder="usuario o nombre@cooperativa.com"
+              placeholder="usuario o nombre@correo.com"
               required
             />
           </Field>
@@ -61,7 +61,7 @@ export function LoginScreen() {
 
         <div className="login-security"><ShieldCheck size={16} /> Acceso privado para personal autorizado</div>
       </section>
-      <footer className="login-footer">© 2026 Cooperativa Quinta Generación S.C. de R.L. de C.V.</footer>
+      <footer className="login-footer">© 2026 Quinta Generación</footer>
     </main>
   );
 }

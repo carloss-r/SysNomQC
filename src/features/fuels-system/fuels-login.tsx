@@ -30,7 +30,7 @@ export function FuelsLogin() {
           </span>
         </div>
         <h1>Iniciar sesión</h1>
-        <p className="sca-login-copy">Usa el mismo usuario y contraseña del sistema de la cooperativa.</p>
+        <p className="sca-login-copy">Usa el mismo usuario y contraseña del sistema de Quinta Generación.</p>
 
         <label className="sca-input">
           <span>Usuario o correo</span>
@@ -52,7 +52,7 @@ export function FuelsLogin() {
         <button type="submit" className="sca-login-submit" disabled={signingIn}>
           {signingIn ? "Validando…" : "Entrar"}
         </button>
-        <p className="sca-login-foot"><Lock size={13} /> Acceso privado · Cooperativa Quinta Generación</p>
+        <p className="sca-login-foot"><Lock size={13} /> Acceso privado · Quinta Generación</p>
       </form>
     </main>
   );

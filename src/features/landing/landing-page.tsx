@@ -1,10 +1,11 @@
 import {
-  ArrowRight, ChevronDown, Facebook, Flame, Hammer, HardHat, Leaf, LogIn, Mail, MapPin, MessageCircle, Phone, Recycle,
+  ArrowRight, ChevronDown, Facebook, Flame, Hammer, HardHat, Leaf, LogIn, Mail, MapPin, MessageCircle, Phone, Plus, Recycle, Truck,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { LANDING } from "./content";
+import { landingJsonLd } from "./structured-data";
 import { LandingMotion } from "./landing-motion";
 import { ZoomImage } from "./zoom-image";
 import contactoImg from "./img/contacto.jpg";
@@ -15,14 +16,14 @@ import mundoImg from "./img/mundo.jpg";
 import operacionImg from "./img/operacion.jpg";
 import "./landing.css";
 
-const ICONS = { recycle: Recycle, flame: Flame, shield: HardHat, hammer: Hammer } as const;
+const ICONS = { truck: Truck, recycle: Recycle, flame: Flame, leaf: Leaf, shield: HardHat, hammer: Hammer } as const;
 const SYSTEM_PATH = "/personal";
 const digits = (value: string) => value.replace(/\D/g, "");
 const delay = (ms: number) => ({ "--delay": `${ms}ms` }) as CSSProperties;
 
 /** Página pública: lo único que ve quien no es del personal y lo único que indexa Google. */
 export function LandingPage() {
-  const { hero, operation, planet, mascot, services, furniture, values, contact, access } = LANDING;
+  const { brand, hero, operation, planet, mascot, services, furniture, values, faq, contact, access } = LANDING;
   const year = new Date().getFullYear();
   const contactRows = [
     { icon: MapPin, label: "Dirección", value: contact.address, href: contact.mapsUrl || undefined },
@@ -35,18 +36,20 @@ export function LandingPage() {
   return (
     <div className="landing">
       <LandingMotion />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: landingJsonLd() }} />
       <div className="landing-progress" aria-hidden="true" />
 
       <header className="landing-header">
         <a className="landing-brand" href="#inicio">
           <Image src="/logo-cooperativa.jpg" alt="" width={40} height={40} priority />
-          <span>Quinta Generación</span>
+          <span>{brand}</span>
         </a>
         <nav className="landing-nav" aria-label="Secciones">
           <a href="#operacion">Operación</a>
           <a href="#planeta">Quinta Generación</a>
           <a href="#servicios">Servicios</a>
           <a href="#muebles">Muebles</a>
+          <a href="#preguntas">Preguntas</a>
           <a href="#contacto">Contacto</a>
         </nav>
       </header>
@@ -68,7 +71,7 @@ export function LandingPage() {
           </div>
           <div className="landing-hero-logo pop">
             <span className="ring" aria-hidden="true" />
-            <Image src="/logo-cooperativa.jpg" alt="Logotipo de la Cooperativa Quinta Generación" width={300} height={300} priority />
+            <Image src="/logo-cooperativa.jpg" alt="Logotipo de Quinta Generación" width={300} height={300} priority />
           </div>
           <a className="landing-scroll" href="#operacion" aria-label="Bajar a la siguiente sección"><ChevronDown size={22} /></a>
         </section>
@@ -81,7 +84,7 @@ export function LandingPage() {
             <p className="landing-section-lead">{operation.text}</p>
           </div>
           <div className="landing-banner" data-reveal="zoom">
-            <ZoomImage src={operacionImg} alt="Trabajadores de la Cooperativa Quinta Generación reciclando llantas en planta" sizes="(max-width: 1240px) 100vw, 1180px" />
+            <ZoomImage src={operacionImg} alt="Trabajadores de Quinta Generación en la planta de reciclaje de llantas de desecho en Tula de Allende, Hidalgo" sizes="(max-width: 1240px) 100vw, 1180px" />
           </div>
           <ul className="landing-stats">
             {operation.stats.map((stat, index) => (
@@ -99,7 +102,7 @@ export function LandingPage() {
             <div className="landing-globe" data-reveal="left">
               <span className="orbit o1" aria-hidden="true" />
               <span className="orbit o2" aria-hidden="true" />
-              <ZoomImage className="round" src={mundoImg} alt="Logotipo Quinta Generación: el mundo con hojas y el símbolo de reciclaje" sizes="(max-width: 860px) 80vw, 460px" />
+              <ZoomImage className="round" src={mundoImg} alt="Quinta Generación: el mundo con hojas y el símbolo de reciclaje, compromiso con el medio ambiente" sizes="(max-width: 860px) 80vw, 460px" />
             </div>
             <div className="landing-split-text" data-reveal="right">
               <p className="landing-eyebrow">{planet.eyebrow}</p>
@@ -124,7 +127,7 @@ export function LandingPage() {
               </ul>
             </div>
             <div className="landing-mascot" data-reveal="right">
-              <ZoomImage src={mascotaImg} alt="Mascota de Quinta Generación con casco y chaleco, sosteniendo el mundo" sizes="(max-width: 860px) 90vw, 520px" />
+              <ZoomImage src={mascotaImg} alt="Mascota de Quinta Generación en el área de combustibles alternos y energías limpias, sosteniendo el mundo: economía circular" sizes="(max-width: 860px) 90vw, 520px" />
             </div>
           </div>
         </section>
@@ -134,6 +137,7 @@ export function LandingPage() {
           <div className="landing-heading" data-reveal>
             <p className="landing-eyebrow">{services.eyebrow}</p>
             <h2>{services.title}</h2>
+            <p className="landing-section-lead">{services.lead}</p>
           </div>
           <div className="landing-cards">
             {services.items.map((item, index) => {
@@ -158,10 +162,10 @@ export function LandingPage() {
           </div>
           <div className="landing-gallery">
             <div data-reveal="left">
-              <ZoomImage src={maderaMesaImg} alt="Mesa con bancos de madera: ¡Vive sensaciones! La madera, con belleza natural y durabilidad" sizes="(max-width: 720px) 92vw, 46vw" />
+              <ZoomImage src={maderaMesaImg} alt="Mesa con bancos de madera reciclada hecha por Quinta Generación: belleza natural y durabilidad" sizes="(max-width: 720px) 92vw, 46vw" />
             </div>
             <div data-reveal="right">
-              <ZoomImage src={maderaSillonImg} alt="Sillón de tarimas de madera: ¡Muebles de madera para tu hogar!" sizes="(max-width: 720px) 92vw, 46vw" />
+              <ZoomImage src={maderaSillonImg} alt="Sillón de tarimas de madera reciclada hecho por Quinta Generación: muebles de madera para tu hogar" sizes="(max-width: 720px) 92vw, 46vw" />
             </div>
           </div>
         </section>
@@ -179,6 +183,22 @@ export function LandingPage() {
               </li>
             ))}
           </ul>
+        </section>
+
+        {/* Preguntas frecuentes */}
+        <section className="landing-section alt" id="preguntas">
+          <div className="landing-heading" data-reveal>
+            <p className="landing-eyebrow">{faq.eyebrow}</p>
+            <h2>{faq.title}</h2>
+          </div>
+          <div className="landing-faq">
+            {faq.items.map((item, index) => (
+              <details key={item.q} data-reveal style={delay(index * 90)}>
+                <summary><h3>{item.q}</h3><Plus size={20} aria-hidden="true" /></summary>
+                <p>{item.a}</p>
+              </details>
+            ))}
+          </div>
         </section>
 
         {/* Contacto */}
@@ -201,7 +221,7 @@ export function LandingPage() {
               </ul>
             </div>
             <div className="landing-contact-card" data-reveal="right">
-              <ZoomImage src={contactoImg} alt="Tarjeta de contacto de la Cooperativa Quinta Generación" sizes="(max-width: 960px) 92vw, 560px" />
+              <ZoomImage src={contactoImg} alt="Contacto de Quinta Generación: Río Usumacinta 118, Loma Bonita, Tula de Allende, Hidalgo. Teléfono 773 228 3152" sizes="(max-width: 960px) 92vw, 560px" />
             </div>
           </div>
         </section>
@@ -220,7 +240,7 @@ export function LandingPage() {
       </main>
 
       <footer className="landing-footer">
-        <span>© {year} Cooperativa Quinta Generación, S.C. de R.L. de C.V.</span>
+        <span>© {year} {brand} · Reciclaje de llantas y combustibles alternos</span>
         <span>Tula de Allende, Hidalgo</span>
       </footer>
     </div>

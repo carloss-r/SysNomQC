@@ -122,9 +122,9 @@ export async function downloadExpedientePdf(employee: Employee, photoUrl?: strin
   if (logo) doc.addImage(logo.data, "JPEG", margin, y, logoSize * logo.ratio, logoSize);
   const brandX = margin + (logo ? logoSize * logo.ratio + 4 : 0);
   font(12, "bold", GREEN);
-  doc.text("COOPERATIVA QUINTA GENERACIÓN", brandX, y + 8);
+  doc.text("QUINTA GENERACIÓN", brandX, y + 8);
   font(8, "normal", MUTED);
-  doc.text("S.C. de R.L. de C.V.", brandX, y + 12.5);
+  doc.text("Gestión de personal", brandX, y + 12.5);
   y += logoSize + 3;
   doc.setDrawColor(...GOLD);
   doc.setLineWidth(0.9);
