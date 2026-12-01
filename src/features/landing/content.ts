@@ -9,7 +9,7 @@ export const LANDING = {
   brand: "Quinta Generación",
 
   hero: {
-    eyebrow: "Reciclaje de llantas · Tula de Allende, Hidalgo",
+    eyebrow: "Tula de Allende, Hidalgo",
     title: "Quinta Generación",
     lead:
       "Transformamos residuos en energía. Acopio y reciclaje de llantas de desecho, combustibles alternos y energías limpias, con gente comprometida con su trabajo y con el planeta.",
