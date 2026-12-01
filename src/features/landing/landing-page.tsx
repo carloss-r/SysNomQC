@@ -1,11 +1,11 @@
 import {
-  ArrowRight, ChevronDown, Facebook, Flame, Hammer, HardHat, Leaf, LogIn, Mail, MapPin, MessageCircle, Phone, Plus, Recycle, Truck,
+  ArrowRight, ChevronDown, Facebook, Flame, Hammer, HardHat, Leaf, Mail, MapPin, MessageCircle, Phone, Plus, Recycle, Truck,
 } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
 import type { CSSProperties } from "react";
 import { LANDING } from "./content";
 import { landingJsonLd } from "./structured-data";
+import { AccessCta } from "./access-cta";
 import { LandingMotion } from "./landing-motion";
 import { ZoomImage } from "./zoom-image";
 import contactoImg from "./img/contacto.jpg";
@@ -23,7 +23,7 @@ const delay = (ms: number) => ({ "--delay": `${ms}ms` }) as CSSProperties;
 
 /** Página pública: lo único que ve quien no es del personal y lo único que indexa Google. */
 export function LandingPage() {
-  const { brand, hero, operation, planet, mascot, services, furniture, values, faq, contact, access } = LANDING;
+  const { brand, hero, operation, planet, mascot, services, furniture, values, faq, contact } = LANDING;
   const year = new Date().getFullYear();
   const contactRows = [
     { icon: MapPin, label: "Dirección", value: contact.address, href: contact.mapsUrl || undefined },
@@ -230,11 +230,7 @@ export function LandingPage() {
         <section className="landing-access-cta" id="acceso">
           <div data-reveal="zoom">
             <Image className="landing-access-logo" src="/logo-cooperativa.jpg" alt="" width={72} height={72} />
-            <h2>{access.title}</h2>
-            <p>{access.text}</p>
-            <Link className="landing-button gold big" href={SYSTEM_PATH} prefetch={false}>
-              <LogIn size={18} /> {access.button}
-            </Link>
+            <AccessCta href={SYSTEM_PATH} />
           </div>
         </section>
       </main>

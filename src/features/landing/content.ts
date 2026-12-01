@@ -148,6 +148,10 @@ export const LANDING = {
     title: "Acceso para usuarios y empleados",
     text: "Si formas parte de Quinta Generación, entra al sistema interno con tu cuenta.",
     button: "Iniciar sesión",
+    // Si la persona ya tiene la sesión abierta en este navegador, el bloque cambia a esto:
+    signedInTitle: "Hola de nuevo",
+    signedInText: "Ya tienes una sesión abierta. Entra directo al sistema interno.",
+    signedInButton: "Entrar al sistema",
   },
 } as const;
 
