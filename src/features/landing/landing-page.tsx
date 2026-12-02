@@ -53,18 +53,22 @@ export function LandingPage() {
       </header>
 
       <main>
-        {/* Portada: texto a la izquierda, foto de la planta a la derecha */}
+        {/* Portada: texto arriba y la foto panorámica de la planta a todo lo ancho, en su proporción original */}
         <section className="landing-hero" id="inicio">
-          <div className="landing-hero-text">
-            <div className="landing-hero-brand rise d1">
-              <Image className="landing-hero-logo" src="/logo-cooperativa.jpg" alt="Logotipo de Quinta Generación" width={120} height={120} priority />
-              <p className="landing-eyebrow">{hero.eyebrow}</p>
+          <div className="landing-hero-inner">
+            <div>
+              <div className="landing-hero-brand rise d1">
+                <Image className="landing-hero-logo" src="/logo-cooperativa.jpg" alt="Logotipo de Quinta Generación" width={120} height={120} priority />
+                <p className="landing-eyebrow">{hero.eyebrow}</p>
+              </div>
+              <h1 className="rise d2">{hero.title}</h1>
             </div>
-            <h1 className="rise d2">{hero.title}</h1>
-            <p className="landing-lead rise d3">{hero.lead}</p>
-            <div className="landing-actions rise d4">
-              <a className="landing-btn primary" href="#servicios">Nuestros servicios <ArrowRight size={16} /></a>
-              <a className="landing-btn gold" href="#planeta">Conócenos</a>
+            <div>
+              <p className="landing-lead rise d3">{hero.lead}</p>
+              <div className="landing-actions rise d4">
+                <a className="landing-btn primary" href="#servicios">Nuestros servicios <ArrowRight size={16} /></a>
+                <a className="landing-btn gold" href="#planeta">Conócenos</a>
+              </div>
             </div>
           </div>
           <div className="landing-hero-media rise d3">
@@ -72,7 +76,7 @@ export function LandingPage() {
               priority
               src={operacionImg}
               alt="Trabajadores de Quinta Generación en la planta de reciclaje de llantas de desecho en Tula de Allende, Hidalgo"
-              sizes="(max-width: 860px) 100vw, 60vw"
+              sizes="100vw"
             />
           </div>
         </section>

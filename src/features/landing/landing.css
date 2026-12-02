@@ -64,13 +64,16 @@ html:has(.landing) { scroll-behavior: smooth; scroll-padding-top: 72px; }
 .landing-nav a { color: var(--ink); text-decoration: none; font-weight: 500; font-size: 14px; transition: color .2s; }
 .landing-nav a:hover { color: var(--brand-2); }
 
-/* Portada: 40 % texto / 60 % imagen */
+/* Portada: texto arriba (logo y título | descripción y botones) y la foto panorámica a todo lo ancho */
 .landing-hero {
   background:
-    radial-gradient(circle at 85% 30%, color-mix(in srgb, var(--gold) 16%, transparent), transparent 45%),
-    linear-gradient(180deg, var(--green-bg), var(--surface));
-  display: grid; grid-template-columns: 2fr 3fr; align-items: center; gap: clamp(28px, 4vw, 72px);
-  padding: clamp(32px, 5vw, 72px) var(--pad-x) clamp(40px, 5vw, 72px);
+    radial-gradient(circle at 85% 20%, color-mix(in srgb, var(--gold) 16%, transparent), transparent 40%),
+    linear-gradient(180deg, var(--green-bg), var(--surface) 70%);
+}
+.landing-hero-inner {
+  display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: clamp(24px, 5vw, 96px);
+  max-width: 1400px; margin: 0 auto;
+  padding: clamp(32px, 4.5vw, 64px) var(--pad-x) clamp(32px, 4vw, 56px);
 }
 .landing-hero-brand { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }
 .landing-hero-brand .landing-eyebrow { margin: 0 !important; }
@@ -79,8 +82,12 @@ html:has(.landing) { scroll-behavior: smooth; scroll-padding-top: 72px; }
 :root[data-theme="dark"] .landing-hero h1 { color: var(--brand-2); }
 .landing-lead { margin-top: 20px !important; color: var(--ink-soft); font-size: clamp(17px, 1.3vw, 21px); font-weight: 300; line-height: 1.5; }
 .landing-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
-.landing-hero-media .landing-zoom { aspect-ratio: 4 / 3; border-radius: var(--radius); box-shadow: var(--box-shadow); }
-.landing-hero-media .landing-zoom img { height: 100%; object-fit: cover; object-position: 35% center; }
+.landing-hero .landing-lead { margin-top: 0 !important; }
+/* La foto se muestra completa, de orilla a orilla, sin recuadro: así se ve nítida (es panorámica, 2400 × 605) */
+.landing-hero-media { border-bottom: 4px solid var(--gold); }
+.landing-hero-media .landing-zoom { border-radius: 0; }
+.landing-hero-media .landing-zoom img { width: 100%; height: auto; }
+.landing-hero-media .landing-zoom:hover img { transform: none; }
 
 /* Entrada de la portada (al cargar) */
 .rise { animation: rise .9s var(--ease) both; }
@@ -253,8 +260,10 @@ html:has(.landing) { scroll-behavior: smooth; scroll-padding-top: 72px; }
 @media (max-width: 860px) {
   .landing-nav { display: none; }
   .landing-header .landing-btn { margin-left: auto; }
-  .landing-hero { grid-template-columns: 1fr; }
-  .landing-hero-media .landing-zoom { aspect-ratio: 16 / 10; }
+  .landing-hero-inner { grid-template-columns: 1fr; align-items: start; }
+  /* En pantallas angostas la panorámica quedaría muy delgada: se recorta a 16:9 (la foto tiene resolución de sobra) */
+  .landing-hero-media .landing-zoom { aspect-ratio: 16 / 9; }
+  .landing-hero-media .landing-zoom img { height: 100%; object-fit: cover; object-position: 40% center; }
   .landing-split, .landing-split.reverse { grid-template-columns: 1fr; }
   .landing-split.reverse .landing-split-media { order: -1; }
 }
