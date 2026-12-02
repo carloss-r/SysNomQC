@@ -1,5 +1,5 @@
 import {
-  ArrowRight, ChevronDown, Facebook, Flame, Hammer, HardHat, Leaf, Mail, MapPin, MessageCircle, Phone, Plus, Recycle, Truck,
+  ArrowRight, Check, Facebook, Flame, Hammer, HardHat, Leaf, Mail, MapPin, MessageCircle, Phone, Plus, Recycle, Truck,
 } from "lucide-react";
 import Image from "next/image";
 import type { CSSProperties } from "react";
@@ -8,7 +8,6 @@ import { landingJsonLd } from "./structured-data";
 import { AccessCta } from "./access-cta";
 import { LandingMotion } from "./landing-motion";
 import { ZoomImage } from "./zoom-image";
-import contactoImg from "./img/contacto.jpg";
 import maderaMesaImg from "./img/madera-mesa.jpg";
 import maderaSillonImg from "./img/madera-sillon.jpg";
 import mascotaImg from "./img/mascota.jpg";
@@ -37,7 +36,6 @@ export function LandingPage() {
     <div className="landing">
       <LandingMotion />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: landingJsonLd() }} />
-      <div className="landing-progress" aria-hidden="true" />
 
       <header className="landing-header">
         <a className="landing-brand" href="#inicio">
@@ -50,101 +48,98 @@ export function LandingPage() {
           <a href="#servicios">Servicios</a>
           <a href="#muebles">Muebles</a>
           <a href="#preguntas">Preguntas</a>
-          <a href="#contacto">Contacto</a>
         </nav>
+        <a className="landing-btn primary small" href="#contacto">Contacto</a>
       </header>
 
       <main>
-        {/* Portada */}
+        {/* Portada: texto a la izquierda, foto de la planta a la derecha */}
         <section className="landing-hero" id="inicio">
-          <div className="landing-hero-bg" aria-hidden="true">
-            <span className="blob b1" /><span className="blob b2" /><span className="blob b3" />
-          </div>
           <div className="landing-hero-text">
             <p className="landing-eyebrow rise d1">{hero.eyebrow}</p>
             <h1 className="rise d2">{hero.title}</h1>
             <p className="landing-lead rise d3">{hero.lead}</p>
             <div className="landing-actions rise d4">
-              <a className="landing-button primary" href="#planeta">Conócenos <ArrowRight size={16} /></a>
-              <a className="landing-button ghost" href="#contacto">Contáctanos</a>
+              <a className="landing-btn primary" href="#servicios">Nuestros servicios <ArrowRight size={16} /></a>
+              <a className="landing-btn dark" href="#planeta">Conócenos</a>
             </div>
           </div>
-          <div className="landing-hero-logo pop">
-            <span className="ring" aria-hidden="true" />
-            <Image src="/logo-cooperativa.jpg" alt="Logotipo de Quinta Generación" width={300} height={300} priority />
+          <div className="landing-hero-media rise d3">
+            <ZoomImage
+              priority
+              src={operacionImg}
+              alt="Trabajadores de Quinta Generación en la planta de reciclaje de llantas de desecho en Tula de Allende, Hidalgo"
+              sizes="(max-width: 860px) 100vw, 60vw"
+            />
           </div>
-          <a className="landing-scroll" href="#operacion" aria-label="Bajar a la siguiente sección"><ChevronDown size={22} /></a>
         </section>
 
-        {/* Operación: banner con la foto de la planta */}
-        <section className="landing-section" id="operacion">
-          <div className="landing-heading" data-reveal>
-            <p className="landing-eyebrow">{operation.eyebrow}</p>
-            <h2>{operation.title}</h2>
-            <p className="landing-section-lead">{operation.text}</p>
+        {/* Operación: franja con cifras */}
+        <section className="landing-section strip" id="operacion">
+          <div className="landing-strip" data-reveal>
+            <div>
+              <p className="landing-eyebrow">{operation.eyebrow}</p>
+              <h2>{operation.title}</h2>
+              <p className="landing-text">{operation.text}</p>
+            </div>
+            <ul className="landing-stats">
+              {operation.stats.map((stat, index) => (
+                <li key={stat.label} className="landing-box" data-reveal style={delay(index * 120)}>
+                  <strong>{stat.value}</strong>
+                  <span>{stat.label}</span>
+                </li>
+              ))}
+            </ul>
           </div>
-          <div className="landing-banner" data-reveal="zoom">
-            <ZoomImage src={operacionImg} alt="Trabajadores de Quinta Generación en la planta de reciclaje de llantas de desecho en Tula de Allende, Hidalgo" sizes="(max-width: 1240px) 100vw, 1180px" />
-          </div>
-          <ul className="landing-stats">
-            {operation.stats.map((stat, index) => (
-              <li key={stat.label} data-reveal style={delay(index * 120)}>
-                <strong>{stat.value}</strong>
-                <span>{stat.label}</span>
-              </li>
-            ))}
-          </ul>
         </section>
 
         {/* Quinta Generación: el logotipo del mundo */}
-        <section className="landing-section planet" id="planeta">
-          <div className="landing-split">
-            <div className="landing-globe" data-reveal="left">
-              <span className="orbit o1" aria-hidden="true" />
-              <span className="orbit o2" aria-hidden="true" />
-              <ZoomImage className="round" src={mundoImg} alt="Quinta Generación: el mundo con hojas y el símbolo de reciclaje, compromiso con el medio ambiente" sizes="(max-width: 860px) 80vw, 460px" />
+        <section className="landing-section" id="planeta">
+          <div className="landing-split" data-reveal>
+            <div className="landing-split-media round">
+              <ZoomImage className="round" src={mundoImg} alt="Quinta Generación: el mundo con hojas y el símbolo de reciclaje, compromiso con el medio ambiente" sizes="(max-width: 860px) 80vw, 440px" />
             </div>
-            <div className="landing-split-text" data-reveal="right">
+            <div className="landing-split-text">
               <p className="landing-eyebrow">{planet.eyebrow}</p>
               <h2>{planet.title}</h2>
-              {planet.paragraphs.map((text) => <p key={text}>{text}</p>)}
-              <ul className="landing-chips">
-                {planet.points.map((point) => <li key={point}><Leaf size={15} /> {point}</li>)}
+              {planet.paragraphs.map((text) => <p key={text} className="landing-text">{text}</p>)}
+              <ul className="landing-checks">
+                {planet.points.map((point) => <li key={point}><Check size={16} /> {point}</li>)}
               </ul>
             </div>
           </div>
         </section>
 
         {/* Mascota */}
-        <section className="landing-section mascot" id="guardian">
-          <div className="landing-split reverse">
-            <div className="landing-split-text" data-reveal="left">
+        <section className="landing-section tint" id="guardian">
+          <div className="landing-split reverse" data-reveal>
+            <div className="landing-split-text">
               <p className="landing-eyebrow">{mascot.eyebrow}</p>
               <h2>{mascot.title}</h2>
-              {mascot.paragraphs.map((text) => <p key={text}>{text}</p>)}
-              <ul className="landing-chips">
-                {mascot.badges.map((badge) => <li key={badge}><Recycle size={15} /> {badge}</li>)}
+              {mascot.paragraphs.map((text) => <p key={text} className="landing-text">{text}</p>)}
+              <ul className="landing-checks">
+                {mascot.badges.map((badge) => <li key={badge}><Check size={16} /> {badge}</li>)}
               </ul>
             </div>
-            <div className="landing-mascot" data-reveal="right">
-              <ZoomImage src={mascotaImg} alt="Mascota de Quinta Generación en el área de combustibles alternos y energías limpias, sosteniendo el mundo: economía circular" sizes="(max-width: 860px) 90vw, 520px" />
+            <div className="landing-split-media">
+              <ZoomImage src={mascotaImg} alt="Mascota de Quinta Generación en el área de combustibles alternos y energías limpias, sosteniendo el mundo: economía circular" sizes="(max-width: 860px) 90vw, 50vw" />
             </div>
           </div>
         </section>
 
         {/* Servicios */}
-        <section className="landing-section alt" id="servicios">
-          <div className="landing-heading" data-reveal>
+        <section className="landing-section" id="servicios">
+          <div className="landing-heading center" data-reveal>
             <p className="landing-eyebrow">{services.eyebrow}</p>
             <h2>{services.title}</h2>
-            <p className="landing-section-lead">{services.lead}</p>
+            <p className="landing-text">{services.lead}</p>
           </div>
           <div className="landing-cards">
             {services.items.map((item, index) => {
               const Icon = ICONS[item.icon];
               return (
-                <article className="landing-card" key={item.title} data-reveal style={delay(index * 110)}>
-                  <span className="landing-card-icon"><Icon size={22} /></span>
+                <article className="landing-box landing-card" key={item.title} data-reveal style={delay(index * 90)}>
+                  <span className="landing-card-icon"><Icon size={26} strokeWidth={1.6} /></span>
                   <h3>{item.title}</h3>
                   <p>{item.text}</p>
                 </article>
@@ -154,30 +149,27 @@ export function LandingPage() {
         </section>
 
         {/* Muebles de madera */}
-        <section className="landing-section wood" id="muebles">
-          <div className="landing-heading" data-reveal>
+        <section className="landing-section tint" id="muebles">
+          <div className="landing-heading center" data-reveal>
             <p className="landing-eyebrow">{furniture.eyebrow}</p>
             <h2>{furniture.title}</h2>
-            <p className="landing-section-lead">{furniture.lead}</p>
+            <p className="landing-text">{furniture.lead}</p>
           </div>
-          <div className="landing-gallery">
-            <div data-reveal="left">
-              <ZoomImage src={maderaMesaImg} alt="Mesa con bancos de madera reciclada hecha por Quinta Generación: belleza natural y durabilidad" sizes="(max-width: 720px) 92vw, 46vw" />
-            </div>
-            <div data-reveal="right">
-              <ZoomImage src={maderaSillonImg} alt="Sillón de tarimas de madera reciclada hecho por Quinta Generación: muebles de madera para tu hogar" sizes="(max-width: 720px) 92vw, 46vw" />
-            </div>
+          <div className="landing-gallery" data-reveal>
+            <ZoomImage src={maderaMesaImg} alt="Mesa con bancos de madera reciclada hecha por Quinta Generación: belleza natural y durabilidad" sizes="(max-width: 720px) 92vw, 46vw" />
+            <ZoomImage src={maderaSillonImg} alt="Sillón de tarimas de madera reciclada hecho por Quinta Generación: muebles de madera para tu hogar" sizes="(max-width: 720px) 92vw, 46vw" />
           </div>
         </section>
 
         {/* Valores */}
         <section className="landing-section" id="valores">
-          <div className="landing-heading" data-reveal>
+          <div className="landing-heading center" data-reveal>
             <h2>{values.title}</h2>
           </div>
           <ul className="landing-values">
             {values.items.map((item, index) => (
-              <li key={item.title} data-reveal style={delay(index * 110)}>
+              <li key={item.title} className="landing-box" data-reveal style={delay(index * 90)}>
+                <span className="landing-value-num">{String(index + 1).padStart(2, "0")}</span>
                 <strong>{item.title}</strong>
                 <span>{item.text}</span>
               </li>
@@ -186,14 +178,14 @@ export function LandingPage() {
         </section>
 
         {/* Preguntas frecuentes */}
-        <section className="landing-section alt" id="preguntas">
-          <div className="landing-heading" data-reveal>
+        <section className="landing-section tint" id="preguntas">
+          <div className="landing-heading center" data-reveal>
             <p className="landing-eyebrow">{faq.eyebrow}</p>
             <h2>{faq.title}</h2>
           </div>
-          <div className="landing-faq">
-            {faq.items.map((item, index) => (
-              <details key={item.q} data-reveal style={delay(index * 90)}>
+          <div className="landing-faq" data-reveal>
+            {faq.items.map((item) => (
+              <details key={item.q}>
                 <summary><h3>{item.q}</h3><Plus size={20} aria-hidden="true" /></summary>
                 <p>{item.a}</p>
               </details>
@@ -201,43 +193,43 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* Contacto */}
-        <section className="landing-section contact" id="contacto">
-          <div className="landing-contact-grid">
-            <div data-reveal="left">
-              <p className="landing-eyebrow light">{contact.eyebrow}</p>
-              <h2>{contact.title}</h2>
-              <p className="landing-contact-lead">{contact.lead}</p>
-              <ul className="landing-contact">
-                {contactRows.map(({ icon: Icon, label, value, href }) => (
-                  <li key={label}>
-                    <span className="landing-contact-icon"><Icon size={18} /></span>
+        {/* Contacto: solo texto, en una tarjeta que se monta sobre la franja de color */}
+        <section className="landing-contact-band" id="contacto">
+          <div className="landing-contact-card" data-reveal>
+            <p className="landing-eyebrow">{contact.eyebrow}</p>
+            <h2>{contact.title}</h2>
+            <p className="landing-text">{contact.lead}</p>
+            <ul className="landing-contact">
+              {contactRows.map(({ icon: Icon, label, value, href }) => (
+                <li key={label}>
+                  <span className="landing-contact-icon"><Icon size={18} /></span>
+                  <div>
                     <span className="landing-contact-label">{label}</span>
                     {href
                       ? <a href={href} target={href.startsWith("http") ? "_blank" : undefined} rel="noopener noreferrer">{value}</a>
                       : <span>{value}</span>}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="landing-contact-card" data-reveal="right">
-              <ZoomImage src={contactoImg} alt="Contacto de Quinta Generación: Río Usumacinta 118, Loma Bonita, Tula de Allende, Hidalgo. Teléfono 773 228 3152" sizes="(max-width: 960px) 92vw, 560px" />
-            </div>
-          </div>
-        </section>
-
-        {/* Acceso al sistema: el único botón hacia el inicio de sesión */}
-        <section className="landing-access-cta" id="acceso">
-          <div data-reveal="zoom">
-            <Image className="landing-access-logo" src="/logo-cooperativa.jpg" alt="" width={72} height={72} />
-            <AccessCta href={SYSTEM_PATH} />
+                  </div>
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
       </main>
 
+      {/* Pie: bloque dorado con el logo + bloque azul con el acceso al sistema (único botón de inicio de sesión) */}
       <footer className="landing-footer">
-        <span>© {year} {brand} · Reciclaje de llantas y combustibles alternos</span>
-        <span>Tula de Allende, Hidalgo</span>
+        <div className="landing-footer-top" id="acceso">
+          <div className="landing-footer-gold">
+            <Image src="/logo-cooperativa.jpg" alt={brand} width={72} height={72} />
+          </div>
+          <div className="landing-footer-blue">
+            <AccessCta href={SYSTEM_PATH} />
+          </div>
+        </div>
+        <div className="landing-footer-bottom">
+          <span>© {year} {brand} · Reciclaje de llantas y combustibles alternos</span>
+          <span>Tula de Allende, Hidalgo</span>
+        </div>
       </footer>
     </div>
   );

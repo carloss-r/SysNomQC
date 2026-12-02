@@ -18,9 +18,11 @@ export function AccessCta({ href }: { href: string }) {
 
   return (
     <>
-      <h2>{signedIn ? `${text.signedInTitle}${firstName ? `, ${firstName}` : ""}` : text.title}</h2>
-      <p>{signedIn ? text.signedInText : text.text}</p>
-      <Link className="landing-button gold big" href={href} prefetch={false}>
+      <div>
+        <h2>{signedIn ? `${text.signedInTitle}${firstName ? `, ${firstName}` : ""}` : text.title}</h2>
+        <p>{signedIn ? text.signedInText : text.text}</p>
+      </div>
+      <Link className="landing-btn light" href={href} prefetch={false}>
         {signedIn ? <>{text.signedInButton} <ArrowRight size={18} /></> : <><LogIn size={18} /> {text.button}</>}
       </Link>
     </>
