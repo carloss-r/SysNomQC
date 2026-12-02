@@ -56,12 +56,15 @@ export function LandingPage() {
         {/* Portada: texto a la izquierda, foto de la planta a la derecha */}
         <section className="landing-hero" id="inicio">
           <div className="landing-hero-text">
-            <p className="landing-eyebrow rise d1">{hero.eyebrow}</p>
+            <div className="landing-hero-brand rise d1">
+              <Image className="landing-hero-logo" src="/logo-cooperativa.jpg" alt="Logotipo de Quinta Generación" width={120} height={120} priority />
+              <p className="landing-eyebrow">{hero.eyebrow}</p>
+            </div>
             <h1 className="rise d2">{hero.title}</h1>
             <p className="landing-lead rise d3">{hero.lead}</p>
             <div className="landing-actions rise d4">
               <a className="landing-btn primary" href="#servicios">Nuestros servicios <ArrowRight size={16} /></a>
-              <a className="landing-btn dark" href="#planeta">Conócenos</a>
+              <a className="landing-btn gold" href="#planeta">Conócenos</a>
             </div>
           </div>
           <div className="landing-hero-media rise d3">
