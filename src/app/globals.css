@@ -829,6 +829,36 @@ td.row-actions > * { vertical-align: middle; }
 .fuel-product-state { grid-column: 1 / -1; color: var(--green-text); font-size: 12px; font-weight: 700; }
 .fuel-product-bad .fuel-product-state { color: var(--red-text); }
 .field input.fuel-input-bad { border-color: var(--red-accent); background: var(--red-bg); }
+/* Residuos (alta de proveedor) y Validación con semáforo */
+.fuel-product.fuel-product-simple { grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr) auto 36px; }
+.fuel-product-validation { align-self: center; padding-top: 18px; }
+.fuel-value { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px solid; border-radius: 6px; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fuel-value::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.fuel-value-verde { color: var(--green-text); border-color: var(--green-line); background: var(--green-bg); }
+.fuel-value-amarillo { color: var(--gold-text); border-color: var(--gold-line); background: var(--gold-bg); }
+.fuel-value-rojo { color: var(--red-text); border-color: var(--red-line); background: var(--red-bg); }
+.fuel-value-pendiente { color: var(--ink-soft); border-color: var(--line-strong); background: var(--surface-3); }
+.fuel-standards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.fuel-standard { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-2); }
+.fuel-standard h3 { margin: 0; font-size: 14px; }
+.fuel-standard h3 small { color: var(--ink-soft); font-weight: 500; }
+.fuel-standard ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 12px; font-variant-numeric: tabular-nums; }
+.fuel-standard li { display: flex; align-items: center; gap: 7px; }
+.fuel-standard li::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; }
+.fuel-standard li.verde::before { background: var(--green-text); }
+.fuel-standard li.amarillo::before { background: var(--gold-text); }
+.fuel-standard li.rojo::before { background: var(--red-text); }
+.fuel-standards-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.fuel-standards-head h2 { margin: 0; font-size: 15px; }
+.field input.fuel-input-verde { border-color: var(--green-line); background: var(--green-bg); }
+.field input.fuel-input-amarillo { border-color: var(--gold-line); background: var(--gold-bg); }
+.field input.fuel-input-rojo { border-color: var(--red-line); background: var(--red-bg); }
+.fuel-input-level { display: block; margin-top: 4px; font-size: 11px; font-weight: 700; }
+.fuel-input-level.verde { color: var(--green-text); }
+.fuel-input-level.amarillo { color: var(--gold-text); }
+.fuel-input-level.rojo { color: var(--red-text); }
+.fuel-history { margin-top: 14px; }
+.fuel-history h3 { margin: 0 0 6px; font-size: 13px; }
 .fuel-problems { margin-top: 14px; }
 .fuel-problems ul { margin: 6px 0 0; padding-left: 18px; }
 .fuel-projection { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line-strong); border-left-width: 4px; border-radius: 8px; background: var(--surface-2); font-size: 13px; }
@@ -876,6 +906,7 @@ td.row-actions > * { vertical-align: middle; }
 .fuel-rate { width: 130px; text-align: right; }
 
 @media (max-width: 1060px) {
+  .fuel-standards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fuel-semaphore { grid-template-columns: auto minmax(0, 1fr); }
   .fuel-semaphore-facts { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: 8px 22px; }
   .fuel-money { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -887,6 +918,10 @@ td.row-actions > * { vertical-align: middle; }
   .fuel-product { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fuel-product > .field:first-child { grid-column: 1 / -1; }
   .fuel-product-remove { justify-self: end; }
+  .fuel-product.fuel-product-simple { grid-template-columns: minmax(0, 1fr) auto; }
+  .fuel-product-simple > .field { grid-column: 1 / -1; }
+  .fuel-product-validation { padding-top: 0; }
+  .fuel-standards { grid-template-columns: 1fr; }
   .fuel-blocks, .fuel-weights, .fuel-grid-2 { grid-template-columns: 1fr; }
   .fuel-scale-display strong { font-size: 16px; }
   .fuel-inplant { padding: 0 12px 8px; }

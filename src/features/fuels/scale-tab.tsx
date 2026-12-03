@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, FlaskConical, Lock, Printer, Search, X } from "lucide-react";
+import { Ban, FlaskConical, Lock, Printer, Scale, Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { describeError, requestApi } from "@/lib/api-client";
 import {
@@ -18,6 +18,7 @@ import type { Report } from "@/shared/reports/report-export";
 import { useNotify } from "@/shared/ui/notice-provider";
 import { useDialog } from "@/shared/ui/dialog-provider";
 import { downloadCertificatePdf } from "./certificate-pdf";
+import { EmptyRow } from "./empty-state";
 import { formatDay, formatTime, parseNumber } from "./format";
 import { FUELS_SUBTITLE } from "./suppliers-tab";
 import { RowBusy } from "@/shared/ui/loading";
@@ -152,7 +153,7 @@ export function ScaleTab({
     <>
       {inPlant.length > 0 && (
         <div className="fuel-inplant">
-          <h3 className="epp-sub">Unidades en planta ({inPlant.length})</h3>
+          <h2 className="sca-section-title">Unidades en planta <span>{inPlant.length}</span></h2>
           <ul>
             {inPlant.map((row) => (
               <li key={row.id}>
@@ -175,20 +176,20 @@ export function ScaleTab({
       )}
 
       <div className="directory-toolbar">
-        <strong className="fuel-toolbar-title">Bitácora del día</strong>
+        <h2 className="sca-section-title">Bitácora del día</h2>
         <input type="date" className="epp-select" value={day} max={today} onChange={(e) => setDay(e.target.value || today)} aria-label="Día de la bitácora" />
         <label className="search-box">
           <Search size={15} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ticket, manifiesto, generador o placas" />
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ticket, manifiesto, generador o placas" aria-label="Buscar en la bitácora" />
           {query && <button type="button" onClick={() => setQuery("")} aria-label="Limpiar búsqueda"><X size={14} /></button>}
         </label>
-        <span className="epp-muted">{closed.length} cerrados · {fmt(tons, 3)} t</span>
+        <span className="sca-toolbar-meta">{closed.length} {closed.length === 1 ? "cerrado" : "cerrados"} · {fmt(tons, 3)} t</span>
         <ExportButtons className="epp-push" build={buildReport} disabled={log.length === 0} />
       </div>
       <div className="table-scroll">
         <table className="employee-table">
           <thead>
-            <tr><th>Ticket báscula</th><th className="hide-phone">Folio manifiesto</th><th>Empresa generadora</th><th className="hide-tablet">Producto</th><th>Peso neto (t)</th><th className="hide-phone">Hora cierre</th><th className="hide-phone">Estatus</th><th /></tr>
+            <tr><th>Ticket</th><th className="hide-phone">Folio manifiesto</th><th>Empresa generadora</th><th className="hide-tablet">Residuo</th><th className="sca-num">Neto (t)</th><th className="hide-phone">Hora cierre</th><th>Estatus</th><th><span className="sr-only">Acciones</span></th></tr>
           </thead>
           <tbody>
             {log.map((row) => {
@@ -202,14 +203,14 @@ export function ScaleTab({
                     <br /><small className="epp-muted show-phone">{row.manifest_folio}</small>
                   </td>
                   <td className="hide-phone">{row.manifest_folio}{row.compensates_id && <><br /><small className="epp-muted">Compensa ticket {row.compensates_id}</small></>}</td>
-                  <td><strong>{row.generator_name}</strong><br /><small className="epp-muted">{row.plates} · {row.driver}</small></td>
+                  <td data-label="Generador"><strong>{row.generator_name}</strong><br /><small className="epp-muted">{row.plates} · {row.driver}</small></td>
                   <td className="hide-tablet">
                     {row.product_name}
                     {cl && cl !== "ok" && <><br /><span className={`fuel-cl fuel-cl-${cl}`}>{cl === "sin_analisis" ? CHLORINE_LABELS[cl] : `Cl ${fmt(row.chlorine_pct, 2)} % · ${CHLORINE_LABELS[cl]}`}</span></>}
                   </td>
-                  <td>{row.net_kg ? <strong>{fmt(netTons(row), 3)}</strong> : `Bruto ${fmt(row.gross_kg / 1000, 3)}`}</td>
+                  <td className="sca-num" data-label="Neto (t)">{row.net_kg ? <strong>{fmt(netTons(row), 3)}</strong> : <span className="epp-muted">Bruto {fmt(row.gross_kg / 1000, 3)}</span>}</td>
                   <td className="hide-phone">{row.status === "cerrado" ? formatTime(row.tare_at) : "—"}</td>
-                  <td className="hide-phone">
+                  <td data-label="Estatus">
                     <span className={`fuel-sched fuel-sched-${row.status === "cerrado" ? "recibido" : row.status}`}>{RECEPTION_STATUS_LABELS[row.status]}</span>
                     {row.cancel_reason && <><br /><small className="epp-muted">{row.cancel_reason}</small></>}
                   </td>
@@ -218,15 +219,21 @@ export function ScaleTab({
                       {busy === row.id && <RowBusy />}
                       {row.status === "en_planta" && canOperate && <button className="button button-gold" onClick={() => onExit(row)}><Lock size={14} /> Tara</button>}
                       {cl === "sin_analisis" && canLab && <button className="button button-outline" onClick={() => void lab(row)} disabled={busy === row.id} title="Capturar cloro de laboratorio"><FlaskConical size={14} /> Cloro</button>}
-                      <button className="button button-outline" onClick={() => void certificate(row)} disabled={row.status !== "cerrado"} title={row.status === "cerrado" ? "Imprimir certificado de recepción" : "Se habilita al cerrar la tara"}>
-                        <Printer size={14} /> Certificado PDF
-                      </button>
+                      {row.status === "cerrado" && (
+                        <button className="button button-outline" onClick={() => void certificate(row)} title="Imprimir certificado de recepción">
+                          <Printer size={14} /> Certificado
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
               );
             })}
-            {log.length === 0 && <tr><td colSpan={8} className="epp-empty">Sin movimientos de báscula ese día.</td></tr>}
+            {log.length === 0 && (
+              <EmptyRow colSpan={8} icon={Scale} title={query ? "Sin coincidencias" : "Sin movimientos"}>
+                {query ? "Ningún ticket coincide con la búsqueda." : `No hay movimientos de báscula el ${formatDay(day)}.`}
+              </EmptyRow>
+            )}
           </tbody>
         </table>
       </div>

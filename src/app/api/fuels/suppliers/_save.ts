@@ -1,11 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { recordAudit } from "@/lib/audit";
-import { qualityProblems } from "@/lib/fuels";
 import { reportServerIncident } from "@/lib/incidents";
 import { BadJsonError, getAuthenticatedClient, readJson } from "../../employees/_server";
 import { fuelDatabaseError, supplierSchema } from "../_shared";
 
-/** Alta (id null) o edición de un proveedor con sus productos; la base valida el análisis otra vez. */
+/** Alta (id null) o edición de un proveedor con sus residuos para quema (el análisis va en Validación). */
 export async function saveSupplier(request: NextRequest, id: number | null) {
   const auth = await getAuthenticatedClient(request, "fuels.suppliers");
   if ("response" in auth) return auth.response;
@@ -16,15 +15,13 @@ export async function saveSupplier(request: NextRequest, id: number | null) {
       return NextResponse.json({ error: rfc ? "El RFC no es válido." : "Revisa los datos del proveedor." }, { status: 400 });
     }
     const { products, ...supplier } = input.data;
-    const problems = products.flatMap((product) => qualityProblems(product));
-    if (problems.length > 0) {
-      return NextResponse.json({ error: `No pasa el análisis: ${problems.join(" ")}` }, { status: 409 });
-    }
+    const names = new Set(products.map((product) => product.name.toUpperCase()));
+    if (names.size !== products.length) return NextResponse.json({ error: "Hay residuos repetidos en la lista." }, { status: 400 });
 
     const { data, error } = await auth.client.rpc("fuel_save_supplier", {
       p_id: id,
       p_supplier: supplier,
-      p_products: products.map((product) => ({ ...product, id: product.id ?? null })),
+      p_products: products.map((product) => ({ ...product, id: product.id ?? null, description: product.description ?? null })),
     });
     if (error) return fuelDatabaseError(error, id ? "editar proveedor" : "crear proveedor");
     await recordAudit(request, auth.access, id ? "fuels.supplier.update" : "fuels.supplier.create", data as number, {

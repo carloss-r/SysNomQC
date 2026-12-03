@@ -58,12 +58,12 @@ function TariffRow({ supplier, product, onSaved }: { supplier: FuelSupplier; pro
   return (
     <tr>
       <td><strong>{product.name}</strong><br /><small className="epp-muted">{supplier.business_name}</small></td>
-      <td>
+      <td data-label="Esquema">
         <select className="epp-select" value={scheme} onChange={(e) => setScheme(e.target.value as CommercialScheme)} aria-label={`Esquema de ${product.name}`}>
           {(Object.keys(SCHEME_LABELS) as CommercialScheme[]).map((key) => <option key={key} value={key}>{SCHEME_LABELS[key]}</option>)}
         </select>
       </td>
-      <td>
+      <td data-label="Tarifa ($/t)">
         <input className="epp-select fuel-rate" inputMode="decimal" value={scheme === "valor_cero" ? "0" : rate} disabled={scheme === "valor_cero"} onChange={(e) => setRate(e.target.value)} aria-label={`Tarifa por tonelada de ${product.name}`} />
       </td>
       <td className="row-actions">
@@ -196,7 +196,7 @@ export function CommercialTab({ today, suppliers, receptions, onChanged }: { tod
       <div className="epp-two">
         {[{ title: "Por producto", list: byProduct, first: "Producto" }, { title: "Por generador", list: byGenerator, first: "Generador" }].map((block) => (
           <div key={block.title}>
-            <h3 className="epp-sub">{block.title} · {label}</h3>
+            <h3 className="sca-section-title">{block.title} <span>{label}</span></h3>
             <div className="table-scroll">
               <table className="employee-table">
                 <thead><tr><th>{block.first}</th><th className="hide-phone">Esquema</th><th>Neto (t)</th><th>Subtotal</th></tr></thead>
@@ -204,9 +204,9 @@ export function CommercialTab({ today, suppliers, receptions, onChanged }: { tod
                   {block.list.map((item) => (
                     <tr key={item.key}>
                       <td><strong>{item.label}</strong><br /><small className="epp-muted">{item.detail} · {item.trips} viaje(s)</small></td>
-                      <td className="hide-phone"><span className={`fuel-scheme fuel-scheme-${item.scheme}`}>{SCHEME_LABELS[item.scheme]}</span></td>
-                      <td>{fmt(item.tons, 3)}</td>
-                      <td className={item.scheme === "cobro" ? "epp-in" : item.scheme === "pago" ? "epp-out" : ""}>{money(item.subtotal)}</td>
+                      <td className="hide-phone" data-label="Esquema"><span className={`fuel-scheme fuel-scheme-${item.scheme}`}>{SCHEME_LABELS[item.scheme]}</span></td>
+                      <td className="sca-num" data-label="Neto (t)">{fmt(item.tons, 3)}</td>
+                      <td data-label="Subtotal" className={`sca-num${item.scheme === "cobro" ? " epp-in" : item.scheme === "pago" ? " epp-out" : ""}`}>{money(item.subtotal)}</td>
                     </tr>
                   ))}
                   {block.list.length === 0 && <tr><td colSpan={4} className="epp-empty">Sin recepciones en el periodo.</td></tr>}
@@ -217,7 +217,7 @@ export function CommercialTab({ today, suppliers, receptions, onChanged }: { tod
         ))}
       </div>
 
-      <h3 className="epp-sub fuel-pad">Esquema y tarifa por producto</h3>
+      <h3 className="sca-section-title fuel-pad">Esquema y tarifa por residuo</h3>
       <p className="epp-muted fuel-pad">Subtotal = neto (t) × tarifa, sin IVA. La tarifa se congela en cada ticket al cerrar la tara; cambiarla no altera lo ya cerrado.</p>
       <div className="table-scroll">
         <table className="employee-table">

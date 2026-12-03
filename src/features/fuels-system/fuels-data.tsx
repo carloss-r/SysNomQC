@@ -16,7 +16,9 @@ import {
   type FuelProduct,
   type FuelReception,
   type FuelSchedule,
+  type FuelStandard,
   type FuelSupplier,
+  type FuelValidation,
 } from "@/lib/fuels";
 import { DATA_CHANGED_EVENT } from "@/lib/notifications";
 import { useAuth } from "@/features/auth/auth-provider";
@@ -25,12 +27,21 @@ import { CokeModal } from "@/features/fuels/ecology-tab";
 import { EntryModal, ExitModal } from "@/features/fuels/scale-modals";
 import { ScheduleModal } from "@/features/fuels/schedule-modal";
 import { SupplierModal } from "@/features/fuels/supplier-modal";
+import { StandardsModal, ValidationModal } from "@/features/fuels/validation-tab";
 import { useNotify } from "@/shared/ui/notice-provider";
 
 // Datos del sistema SCA (combustibles alternos): una sola carga compartida por todas las pantallas
 // del menú lateral, con los mismos modales y reglas que el módulo original (src/features/fuels).
 
-type Data = { today: string; suppliers: FuelSupplier[]; schedule: FuelSchedule[]; receptions: FuelReception[]; coke: FuelCoke[] };
+type Data = {
+  today: string;
+  suppliers: FuelSupplier[];
+  schedule: FuelSchedule[];
+  receptions: FuelReception[];
+  coke: FuelCoke[];
+  standards?: FuelStandard[];
+  validations?: FuelValidation[];
+};
 
 export type FuelsDialog =
   | { type: "supplier"; supplier: FuelSupplier | null }
@@ -39,6 +50,8 @@ export type FuelsDialog =
   | { type: "exit"; reception: FuelReception }
   | { type: "closed"; reception: FuelReception }
   | { type: "coke"; month?: string }
+  | { type: "validation"; product: FuelProduct }
+  | { type: "standards" }
   | null;
 
 type FuelsContextValue = {
@@ -50,10 +63,12 @@ type FuelsContextValue = {
   schedule: FuelSchedule[];
   receptions: FuelReception[];
   coke: FuelCoke[];
+  standards: FuelStandard[];
+  validations: FuelValidation[];
   products: Map<number, FuelProduct>;
   summary: FuelMonthSummary;
-  stats: { approved: number; expiring: number; inPlant: number; todayTons: number; agenda: number };
-  perms: { suppliers: boolean; schedule: boolean; scale: boolean; commercial: boolean; ecology: boolean };
+  stats: { approved: number; expiring: number; inPlant: number; todayTons: number; agenda: number; unvalidated: number };
+  perms: { suppliers: boolean; validation: boolean; schedule: boolean; scale: boolean; commercial: boolean; ecology: boolean };
   open: (dialog: FuelsDialog) => void;
   printCertificate: (reception: FuelReception) => Promise<void>;
 };
@@ -101,6 +116,8 @@ export function FuelsDataProvider({ children }: { children: ReactNode }) {
   const schedule = useMemo(() => data?.schedule ?? [], [data]);
   const receptions = useMemo(() => data?.receptions ?? [], [data]);
   const coke = useMemo(() => data?.coke ?? [], [data]);
+  const standards = useMemo(() => data?.standards ?? [], [data]);
+  const validations = useMemo(() => data?.validations ?? [], [data]);
   const products = useMemo(() => new Map<number, FuelProduct>(suppliers.flatMap((item) => item.products.map((product) => [product.id, product] as const))), [suppliers]);
   const summary = useMemo(() => computeMonth(today.slice(0, 7), receptions, schedule, products, coke), [today, receptions, schedule, products, coke]);
   const stats = useMemo(
@@ -110,12 +127,14 @@ export function FuelsDataProvider({ children }: { children: ReactNode }) {
       inPlant: receptions.filter((row) => row.status === "en_planta").length,
       todayTons: receptions.filter((row) => row.status === "cerrado" && row.received_on === today).reduce((sum, row) => sum + netTons(row), 0),
       agenda: schedule.filter((row) => row.scheduled_on === today && row.status === "programado").length,
+      unvalidated: suppliers.reduce((sum, item) => sum + item.products.filter((product) => product.active && product.validation_level === "pendiente").length, 0),
     }),
     [suppliers, receptions, schedule, today],
   );
   const perms = useMemo(
     () => ({
       suppliers: can("fuels.suppliers"),
+      validation: can("fuels.validation"),
       schedule: can("fuels.schedule"),
       scale: can("fuels.scale"),
       commercial: can("fuels.commercial"),
@@ -137,8 +156,8 @@ export function FuelsDataProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<FuelsContextValue>(
-    () => ({ loaded: data !== null, error, reload, today, suppliers, schedule, receptions, coke, products, summary, stats, perms, open: setDialog, printCertificate }),
-    [data, error, reload, today, suppliers, schedule, receptions, coke, products, summary, stats, perms, printCertificate],
+    () => ({ loaded: data !== null, error, reload, today, suppliers, schedule, receptions, coke, standards, validations, products, summary, stats, perms, open: setDialog, printCertificate }),
+    [data, error, reload, today, suppliers, schedule, receptions, coke, standards, validations, products, summary, stats, perms, printCertificate],
   );
 
   const close = () => setDialog(null);
@@ -180,6 +199,18 @@ export function FuelsDataProvider({ children }: { children: ReactNode }) {
           </section>
         </div>
       )}
+      {dialog?.type === "validation" && (
+        <ValidationModal
+          product={dialog.product}
+          supplier={suppliers.find((item) => item.id === dialog.product.supplier_id)}
+          standards={standards}
+          history={validations.filter((row) => row.product_id === dialog.product.id)}
+          today={today}
+          onClose={close}
+          onSaved={reload}
+        />
+      )}
+      {dialog?.type === "standards" && <StandardsModal standards={standards} onClose={close} onSaved={reload} />}
       {dialog?.type === "coke" && <CokeModal today={today} coke={coke} presetMonth={dialog.month} onClose={close} onSaved={reload} />}
     </FuelsContext.Provider>
   );

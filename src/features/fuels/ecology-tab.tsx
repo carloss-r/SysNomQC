@@ -290,18 +290,18 @@ export function EcologyTab({
       <div className="table-scroll">
         <table className="employee-table">
           <thead>
-            <tr><th>Mes</th><th>Alternos (t)</th><th className="hide-phone">Alternos (Gcal)</th><th className="hide-tablet">Coque (t)</th><th className="hide-phone">Coque (Gcal)</th><th>Sustitución</th><th className="hide-phone">Semáforo</th>{canEdit && <th />}</tr>
+            <tr><th>Mes</th><th className="sca-num">Alternos (t)</th><th className="hide-phone sca-num">Alternos (Gcal)</th><th className="hide-tablet">Coque (t)</th><th className="hide-phone">Coque (Gcal)</th><th className="sca-num">Sustitución</th><th>Semáforo</th>{canEdit && <th><span className="sr-only">Acciones</span></th>}</tr>
           </thead>
           <tbody>
             {rows.map((row) => (
               <tr key={row.month} className={row.future ? "epp-inactive" : ""}>
                 <td><strong>{monthLabel(row.month)}</strong></td>
-                <td>{fmt(row.summary.alt_tons, 2)}</td>
-                <td className="hide-phone">{fmt(row.summary.alt_gcal, 1)}</td>
+                <td className="sca-num" data-label="Alternos (t)">{fmt(row.summary.alt_tons, 2)}</td>
+                <td className="hide-phone sca-num">{fmt(row.summary.alt_gcal, 1)}</td>
                 <td className="hide-tablet">{row.own ? fmt(row.summary.coke_tons, 1) : <span className="epp-muted">Sin capturar</span>}</td>
                 <td className="hide-phone">{row.own ? fmt(row.summary.coke_gcal, 1) : "—"}</td>
-                <td><strong>{row.pct === null ? "—" : `${fmt(row.pct, 1)} %`}</strong></td>
-                <td className="hide-phone"><LevelBadge level={row.level} /></td>
+                <td className="sca-num" data-label="Sustitución"><strong>{row.pct === null ? "—" : `${fmt(row.pct, 1)} %`}</strong></td>
+                <td data-label="Semáforo"><LevelBadge level={row.level} /></td>
                 {canEdit && <td className="row-actions">{!row.future && <button className="text-button" onClick={() => onCoke(row.month)}>{row.own ? "Editar coque" : "Capturar coque"}</button>}</td>}
               </tr>
             ))}
@@ -311,19 +311,19 @@ export function EcologyTab({
 
       <div className="epp-two">
         <div>
-          <h3 className="epp-sub">Acumulado por producto (masa y energía)</h3>
+          <h3 className="sca-section-title">Acumulado por residuo</h3>
           <div className="table-scroll">
             <table className="employee-table">
               <thead><tr><th>Producto</th><th>Masa (t)</th><th>Energía (Gcal)</th></tr></thead>
               <tbody>
-                {byProduct.map((item) => <tr key={item.key}><td><strong>{item.label}</strong><br /><small className="epp-muted">{item.detail} · {item.trips} viaje(s)</small></td><td>{fmt(item.tons, 2)}</td><td>{fmt(item.gcal, 1)}</td></tr>)}
+                {byProduct.map((item) => <tr key={item.key}><td><strong>{item.label}</strong><br /><small className="epp-muted">{item.detail} · {item.trips} viaje(s)</small></td><td className="sca-num" data-label="Masa (t)">{fmt(item.tons, 2)}</td><td className="sca-num" data-label="Energía (Gcal)">{fmt(item.gcal, 1)}</td></tr>)}
                 {byProduct.length === 0 && <tr><td colSpan={3} className="epp-empty">Sin recepciones en el semestre.</td></tr>}
               </tbody>
             </table>
           </div>
         </div>
         <div>
-          <h3 className="epp-sub">Cloro fuera de especificación</h3>
+          <h3 className="sca-section-title">Cloro fuera de especificación</h3>
           <div className="table-scroll">
             <table className="employee-table">
               <thead><tr><th>Ticket</th><th>Cloro</th><th>Resultado</th></tr></thead>
@@ -331,8 +331,8 @@ export function EcologyTab({
                 {chlorineIssues.map(({ row, state }) => (
                   <tr key={row.id}>
                     <td><strong>{row.id}</strong> · {row.manifest_folio}<br /><small className="epp-muted">{row.generator_name} · {formatDay(row.received_on)}</small></td>
-                    <td>{fmt(row.chlorine_pct, 2)} %</td>
-                    <td><span className={`fuel-cl fuel-cl-${state}`}>{CHLORINE_LABELS[state]}</span></td>
+                    <td className="sca-num" data-label="Cloro">{fmt(row.chlorine_pct, 2)} %</td>
+                    <td data-label="Resultado"><span className={`fuel-cl fuel-cl-${state}`}>{CHLORINE_LABELS[state]}</span></td>
                   </tr>
                 ))}
                 {chlorineIssues.length === 0 && <tr><td colSpan={3} className="epp-empty">Ningún embarque fuera de especificación.</td></tr>}

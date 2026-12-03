@@ -11,6 +11,7 @@ export const PERMISSIONS = [
   { key: "epp.purchase", label: "Registrar las compras de EPP y ver lo comprado (encargado de compras)" },
   { key: "fuels.view", label: "Ver combustibles alternos y semáforo SEMARNAT" },
   { key: "fuels.suppliers", label: "Homologar proveedores de combustibles alternos (M1)" },
+  { key: "fuels.validation", label: "Validar residuos y ajustar estándares de calidad (azufre, cloro, poder calorífico, humedad)" },
   { key: "fuels.schedule", label: "Programar recepciones de combustibles alternos (M2)" },
   { key: "fuels.scale", label: "Operar báscula y manifiestos (M3)" },
   { key: "fuels.commercial", label: "Tarifas y reportes contables de combustibles (M4)" },

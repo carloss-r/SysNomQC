@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban } from "lucide-react";
+import { Ban, CalendarX2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { describeError, requestApi } from "@/lib/api-client";
 import { fmt, SCHEDULE_STATUS_LABELS, type FuelProduct, type FuelSchedule, type FuelSupplier } from "@/lib/fuels";
@@ -9,6 +9,7 @@ import { ExportButtons } from "@/shared/reports/export-buttons";
 import type { Report } from "@/shared/reports/report-export";
 import { useNotify } from "@/shared/ui/notice-provider";
 import { useDialog } from "@/shared/ui/dialog-provider";
+import { EmptyRow } from "./empty-state";
 import { formatDay } from "./format";
 import { FUELS_SUBTITLE } from "./suppliers-tab";
 import { BusyLabel } from "@/shared/ui/loading";
@@ -112,23 +113,23 @@ export function ScheduleTab({
           <button role="tab" aria-selected={upcoming} className={`site-tab${upcoming ? " active" : ""}`} onClick={() => setUpcoming(true)}>Próximas</button>
         </div>
         {!upcoming && <input type="date" className="epp-select" value={day} onChange={(e) => setDay(e.target.value || today)} aria-label="Día de la agenda" />}
-        <span className="epp-muted">{rows.length} recepción(es) · {fmt(totalTons, 2)} t estimadas</span>
+        <span className="sca-toolbar-meta">{rows.length} {rows.length === 1 ? "recepción" : "recepciones"} · {fmt(totalTons, 2)} t estimadas</span>
         <ExportButtons className="epp-push" build={buildReport} disabled={rows.length === 0} />
       </div>
       <div className="table-scroll">
         <table className="employee-table">
           <thead>
-            <tr><th>Fecha</th><th>Proveedor</th><th className="hide-phone">Producto</th><th className="hide-tablet">Transportista</th><th>Estimado</th><th className="hide-phone">Estatus</th>{canEdit && <th />}</tr>
+            <tr><th>Fecha</th><th>Proveedor</th><th className="hide-phone">Residuo</th><th className="hide-tablet">Transportista</th><th className="sca-num">Estimado</th><th>Estatus</th>{canEdit && <th><span className="sr-only">Acciones</span></th>}</tr>
           </thead>
           <tbody>
             {rows.map((row) => (
               <tr key={row.id} className={row.status === "cancelado" ? "epp-inactive" : ""}>
                 <td>{formatDay(row.scheduled_on)}</td>
-                <td><strong>{supplierName.get(row.supplier_id) ?? "—"}</strong><br /><small className="epp-muted">{row.created_by_name ?? ""}</small></td>
+                <td data-label="Proveedor"><strong>{supplierName.get(row.supplier_id) ?? "—"}</strong><br /><small className="epp-muted"><span className="show-phone-inline">{products.get(row.product_id)?.name ?? "—"} · </span>{row.created_by_name ?? ""}</small></td>
                 <td className="hide-phone">{products.get(row.product_id)?.name ?? "—"}</td>
                 <td className="hide-tablet">{row.carrier}</td>
-                <td>{fmt(row.estimated_tons, 2)} t</td>
-                <td className="hide-phone">
+                <td className="sca-num" data-label="Estimado">{fmt(row.estimated_tons, 2)} t</td>
+                <td data-label="Estatus">
                   <span className={`fuel-sched fuel-sched-${row.status}`}>{SCHEDULE_STATUS_LABELS[row.status]}</span>
                   {row.status_note && <><br /><small className="epp-muted">{row.status_note}</small></>}
                 </td>
@@ -141,7 +142,11 @@ export function ScheduleTab({
                 )}
               </tr>
             ))}
-            {rows.length === 0 && <tr><td colSpan={canEdit ? 7 : 6} className="epp-empty">Sin recepciones programadas {upcoming ? "a partir de hoy" : "ese día"}.</td></tr>}
+            {rows.length === 0 && (
+              <EmptyRow colSpan={canEdit ? 7 : 6} icon={CalendarX2} title={upcoming ? "Sin recepciones próximas" : "Agenda libre"}>
+                {upcoming ? "No hay recepciones programadas a partir de hoy." : `No hay recepciones programadas el ${formatDay(day)}.`}
+              </EmptyRow>
+            )}
           </tbody>
         </table>
       </div>

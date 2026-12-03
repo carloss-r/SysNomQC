@@ -9,10 +9,12 @@ export const LANDING = {
   brand: "Quinta Generación",
 
   hero: {
-    eyebrow: "Tula de Allende, Hidalgo",
-    title: "Quinta Generación",
+    eyebrow: "Desde 2007 · Tula de Allende, Hidalgo",
+    // El título dice qué hacemos (lo que la gente busca); la marca va en el encabezado y en la etiqueta.
+    title: "Transformamos llantas de desecho en energía",
     lead:
-      "Transformamos residuos en energía. Acopio y reciclaje de llantas de desecho, combustibles alternos y energías limpias, con gente comprometida con su trabajo y con el planeta.",
+      "Acopio y reciclaje de llantas, combustibles alternos y manejo de residuos para empresas, llanteras, talleres y la comunidad, con gente comprometida con su trabajo y con el planeta.",
+    note: "Recibimos llantas usadas de llanteras, talleres, transportistas y particulares.",
   },
 
   operation: {
@@ -23,7 +25,7 @@ export const LANDING = {
     stats: [
       { value: "2007", label: "Año de fundación" },
       { value: "6", label: "Servicios" },
-      { value: "♻", label: "Economía circular" },
+      { value: "Hidalgo", label: "Tula de Allende y la región" },
     ],
   },
 
