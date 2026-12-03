@@ -1,13 +1,12 @@
 "use client";
 
-import { ArrowLeftRight, CircleUserRound, Flame, LogOut, Menu, X } from "lucide-react";
+import { CircleUserRound, Flame, LogOut, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { ForcePasswordScreen } from "@/features/account/force-password-screen";
 import { useAuth } from "@/features/auth/auth-provider";
-import { fmt, LEVEL_LABELS } from "@/lib/fuels";
 import { roleLabels } from "@/lib/roles";
 import { SystemSwitcher } from "@/shared/layout/system-switcher";
 import { Spinner } from "@/shared/ui/loading";
@@ -79,7 +78,7 @@ export function FuelsShell({ children }: { children: ReactNode }) {
 function ScaFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { access, can, signOut } = useAuth();
-  const { summary, stats, today } = useFuels();
+  const { stats, today } = useFuels();
   const [menuOpen, setMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const current = findScaItem(pathname);
@@ -125,13 +124,6 @@ function ScaFrame({ children }: { children: ReactNode }) {
           <button ref={closeRef} type="button" className="sca-icon sca-only-mobile" onClick={() => setMenuOpen(false)} aria-label="Cerrar menú"><X size={18} /></button>
         </div>
 
-        <div className={`sca-side-meter sca-level-${summary.level}`} role="group" aria-label={`Sustitución del mes: ${summary.pct === null ? "sin datos" : `${fmt(summary.pct, 1)} %`}, ${LEVEL_LABELS[summary.level]}`}>
-          <span className="sca-mono">Sustitución del mes</span>
-          <strong>{summary.pct === null ? "—" : `${fmt(summary.pct, 1)} %`}</strong>
-          <div className="sca-side-bar"><span style={{ width: `${Math.min(100, ((summary.pct ?? 0) / 40) * 100)}%` }} /><i style={{ left: "62.5%" }} /><i style={{ left: "75%" }} /></div>
-          <small>{LEVEL_LABELS[summary.level]} · límite 30 %</small>
-        </div>
-
         <nav className="sca-nav" aria-label="Pantallas del SCA">
           {sections.map((section) => (
             <div key={section.title} className="sca-nav-section">
@@ -167,10 +159,6 @@ function ScaFrame({ children }: { children: ReactNode }) {
         </nav>
 
         <div className="sca-side-foot">
-          <Link href="/personal" className="sca-nav-link sca-back">
-            <ArrowLeftRight size={17} />
-            <span>Sistema principal</span>
-          </Link>
           <div className="sca-user">
             <CircleUserRound size={20} />
             <span>
