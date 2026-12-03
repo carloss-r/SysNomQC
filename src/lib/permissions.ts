@@ -9,7 +9,7 @@ export const PERMISSIONS = [
   { key: "epp.manage", label: "Administrar catálogo e ingresos de EPP y contar lo que llega de compras" },
   { key: "epp.request", label: "Solicitar compra de EPP cuando falta material" },
   { key: "epp.purchase", label: "Registrar las compras de EPP y ver lo comprado (encargado de compras)" },
-  { key: "fuels.view", label: "Ver combustibles alternos y semáforo SEMARNAT" },
+  { key: "fuels.view", label: "Sistema SCA (combustibles alternos): acceso completo" },
   { key: "fuels.suppliers", label: "Homologar proveedores de combustibles alternos (M1)" },
   { key: "fuels.validation", label: "Validar residuos y ajustar estándares de calidad (azufre, cloro, poder calorífico, humedad)" },
   { key: "fuels.schedule", label: "Programar recepciones de combustibles alternos (M2)" },
@@ -33,6 +33,20 @@ export const READ_ONLY_AREAS: { key: Permission; label: string }[] = [
 ];
 export const READ_ONLY_PERMISSIONS: Permission[] = READ_ONLY_AREAS.map((area) => area.key);
 export const ALL_PERMISSIONS: Permission[] = PERMISSIONS.map((permission) => permission.key);
+
+/**
+ * SCA: por ahora un solo permiso general. "fuels.view" incluye todos los permisos fuels.*
+ * (la base hace lo mismo en has_app_permission). Los permisos finos siguen en el código para
+ * poder separarlos más adelante; mientras tanto no se ofrecen al editar un rol.
+ */
+const isScaDetail = (key: Permission) => key.startsWith("fuels.") && key !== "fuels.view";
+export const ROLE_PERMISSIONS = PERMISSIONS.filter((permission) => !isScaDetail(permission.key));
+
+/** Permisos efectivos de un conjunto de permisos guardados en roles. */
+export function expandPermissions(granted: readonly string[]): Permission[] {
+  const sca = granted.includes("fuels.view");
+  return ALL_PERMISSIONS.filter((key) => granted.includes(key) || (sca && key.startsWith("fuels.")));
+}
 
 /** Acceso de la cuenta que inició sesión (lo devuelve /api/me). */
 /** Largo mínimo de una contraseña (alta de usuario, restablecer y "Mi cuenta"). */

@@ -4,7 +4,7 @@ import { getCachedAccess, setCachedAccess } from "@/lib/access-cache";
 import { createAuthenticatedSupabaseClient } from "@/lib/database";
 import { reportServerIncident } from "@/lib/incidents";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
-import { ALL_PERMISSIONS, type Access, type Permission } from "@/lib/permissions";
+import { ALL_PERMISSIONS, expandPermissions, type Access, type Permission } from "@/lib/permissions";
 
 type AuthenticatedClientResult =
   | { client: SupabaseClient; access: Access }
@@ -125,7 +125,7 @@ export async function getAuthenticatedClient(
     const isSuperAdmin = roles.some((item) => item.es_sistema === true);
     const permissions = isSuperAdmin
       ? ALL_PERMISSIONS
-      : ALL_PERMISSIONS.filter((item) => roles.some((roleItem) => roleItem.permisos?.includes(item)));
+      : expandPermissions(roles.flatMap((roleItem) => roleItem.permisos ?? []));
     const access: Access = {
       user_id: userData.user.id,
       email: userData.user.email ?? "",

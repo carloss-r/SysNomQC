@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/features/auth/auth-provider";
 import { describeError, requestApi } from "@/lib/api-client";
 import { SITES } from "@/lib/employees";
-import { MIN_PASSWORD_LENGTH, PERMISSIONS, READ_ONLY_AREAS, READ_ONLY_PERMISSIONS, type AdminRole, type AdminUser, type Permission } from "@/lib/permissions";
+import { MIN_PASSWORD_LENGTH, READ_ONLY_AREAS, ROLE_PERMISSIONS, READ_ONLY_PERMISSIONS, type AdminRole, type AdminUser, type Permission } from "@/lib/permissions";
 import { roleLabel, roleLabels } from "@/lib/roles";
 import { useDialog } from "@/shared/ui/dialog-provider";
 import { RequirePermission } from "@/shared/layout/require-permission";
@@ -296,7 +296,7 @@ function AdminDashboard() {
                   <tr key={role.id}>
                     <td><strong>{roleLabel(role.name)}</strong>{role.is_system && <small> · del sistema</small>}{role.read_only && <span className="role-readonly"><Eye size={12} /> Solo consulta</span>}</td>
                     <td className="hide-phone">{role.description || "—"}</td>
-                    <td>{role.is_system ? "Todos" : role.read_only ? `Ve ${role.permissions.length} área(s)` : `${role.permissions.length} de ${PERMISSIONS.length}`}</td>
+                    <td>{role.is_system ? "Todos" : role.read_only ? `Ve ${role.permissions.length} área(s)` : `${role.permissions.filter((key) => ROLE_PERMISSIONS.some((item) => item.key === key)).length} de ${ROLE_PERMISSIONS.length}`}</td>
                     <td className="hide-phone">{role.user_count}</td>
                     <td className="row-actions">
                       {!role.is_system && (
@@ -455,7 +455,7 @@ function AdminDashboard() {
                 </span>
               </label>
               <div className="credit-options admin-permissions">
-                {(roleForm.read_only ? READ_ONLY_AREAS : PERMISSIONS).map((permission) => (
+                {(roleForm.read_only ? READ_ONLY_AREAS : ROLE_PERMISSIONS).map((permission) => (
                   <label className="checkbox-option" key={permission.key}>
                     <input
                       type="checkbox"
@@ -465,7 +465,7 @@ function AdminDashboard() {
                           ...roleForm,
                           permissions: event.target.checked
                             ? [...roleForm.permissions, permission.key]
-                            : roleForm.permissions.filter((item) => item !== permission.key),
+                            : roleForm.permissions.filter((item) => item !== permission.key && !(permission.key === "fuels.view" && item.startsWith("fuels."))),
                         })
                       }
                     />
