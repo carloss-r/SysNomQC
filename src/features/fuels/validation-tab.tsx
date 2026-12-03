@@ -1,6 +1,6 @@
 "use client";
 
-import { FlaskConical, Pencil, Save, Search, SlidersHorizontal, X } from "lucide-react";
+import { FlaskConical, Pencil, Save, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { describeError, requestApi } from "@/lib/api-client";
 import {
@@ -23,6 +23,7 @@ import type { Report } from "@/shared/reports/report-export";
 import { Field } from "@/shared/ui/field";
 import { BusyLabel } from "@/shared/ui/loading";
 import { useNotify } from "@/shared/ui/notice-provider";
+import { EmptyRow } from "./empty-state";
 import { formatDateTime, formatDay, parseNumber } from "./format";
 import { FUELS_SUBTITLE } from "./suppliers-tab";
 
@@ -49,7 +50,10 @@ export function StandardsPanel({ standards, canEdit, onEdit }: { standards: Fuel
   return (
     <section className="sca-panel">
       <div className="fuel-standards-head">
-        <h2>Nuestros estándares</h2>
+        <div>
+          <h2>Nuestros estándares</h2>
+          <p>Entre el límite verde y el rojo, el valor queda en amarillo.</p>
+        </div>
         {canEdit && <button className="button button-outline" onClick={onEdit}><SlidersHorizontal size={15} /> Ajustar estándares</button>}
       </div>
       <div className="fuel-standards">
@@ -159,15 +163,19 @@ export function ValidationTab({
 
   return (
     <>
+      {/* Los contadores son el filtro: un clic muestra solo ese color. */}
+      <div className="sca-filter-cards" role="group" aria-label="Filtrar por dictamen">
+        {([["all", "Todos", all.length], ["pendiente", "Sin validar", counts("pendiente")], ["verde", "Verde", counts("verde")], ["amarillo", "Amarillo", counts("amarillo")], ["rojo", "Rojo", counts("rojo")]] as const).map(([key, label, count]) => (
+          <button key={key} type="button" aria-pressed={filter === key} className={`sca-filter-card sca-filter-${key}${filter === key ? " active" : ""}`} onClick={() => setFilter(filter === key ? "all" : key)}>
+            <span>{label}</span>
+            <strong>{count}</strong>
+          </button>
+        ))}
+      </div>
       <div className="directory-toolbar">
-        <div className="site-tabs" role="tablist">
-          {([["all", `Todos (${all.length})`], ["pendiente", `Sin validar (${counts("pendiente")})`], ["verde", `Verde (${counts("verde")})`], ["amarillo", `Amarillo (${counts("amarillo")})`], ["rojo", `Rojo (${counts("rojo")})`]] as const).map(([key, label]) => (
-            <button key={key} role="tab" aria-selected={filter === key} className={`site-tab${filter === key ? " active" : ""}`} onClick={() => setFilter(key)}>{label}</button>
-          ))}
-        </div>
         <label className="search-box">
           <Search size={15} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar proveedor o residuo" />
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar proveedor o residuo" aria-label="Buscar residuo" />
           {query && <button type="button" onClick={() => setQuery("")} aria-label="Limpiar búsqueda"><X size={14} /></button>}
         </label>
         <ExportButtons build={(by) => validationReport(rows, standards, by)} />
@@ -177,10 +185,10 @@ export function ValidationTab({
           <thead>
             <tr>
               <th>Residuo</th>
-              {QUALITY_PARAMS.map((param) => <th key={param.key} className="hide-phone">{param.label}<br /><small className="epp-muted">{param.unit}</small></th>)}
+              {QUALITY_PARAMS.map((param) => <th key={param.key} className="sca-num">{param.label} <small>{param.unit}</small></th>)}
               <th>Dictamen</th>
               <th className="hide-tablet">Último muestreo</th>
-              {canEdit && <th>Acciones</th>}
+              {canEdit && <th><span className="sr-only">Acciones</span></th>}
             </tr>
           </thead>
           <tbody>
@@ -188,28 +196,35 @@ export function ValidationTab({
               <tr key={product.id}>
                 <td><strong>{product.name}</strong><br /><small className="epp-muted">{supplier.business_name}</small></td>
                 {QUALITY_PARAMS.map((param) => (
-                  <td key={param.key} className="hide-phone">
+                  <td key={param.key} className="sca-num" data-label={`${param.label} (${param.unit})`}>
                     <ValueChip value={product[param.field]} level={product.validation_level === "pendiente" ? "pendiente" : levels[param.key]} decimals={param.decimals} unit={param.unit} />
                   </td>
                 ))}
-                <td><ValidationBadge level={product.validation_level} /></td>
-                <td className="hide-tablet epp-muted">{product.validated_on ? <>{formatDay(product.validated_on)}<br /><small>{product.validated_by_name ?? ""}</small></> : "—"}</td>
+                <td data-label="Dictamen"><ValidationBadge level={product.validation_level} /></td>
+                <td className="hide-tablet epp-muted" data-label="Muestreo">{product.validated_on ? <>{formatDay(product.validated_on)}<br /><small>{product.validated_by_name ?? ""}</small></> : "—"}</td>
                 {canEdit && (
                   <td className="row-actions">
-                    <button className="button button-outline" onClick={() => onValidate(product)}>
+                    <button className={`button ${product.validation_level === "pendiente" ? "button-gold" : "button-outline"}`} onClick={() => onValidate(product)}>
                       <FlaskConical size={14} /> {product.validation_level === "pendiente" ? "Validar" : "Nueva validación"}
                     </button>
                   </td>
                 )}
               </tr>
             ))}
-            {rows.length === 0 && (
-              <tr><td colSpan={canEdit ? 8 : 7} className="epp-empty">{all.length ? "Ningún residuo coincide con el filtro." : "Aún no hay residuos. Agrégalos en Proveedores."}</td></tr>
-            )}
+            {rows.length === 0 &&
+              (all.length ? (
+                <EmptyRow colSpan={canEdit ? 8 : 7} icon={SearchX} title={filter === "pendiente" && !query ? "Todo validado" : "Sin coincidencias"}>
+                  {filter === "pendiente" && !query ? "No hay residuos esperando análisis." : "Ningún residuo coincide con la búsqueda o el filtro."}
+                </EmptyRow>
+              ) : (
+                <EmptyRow colSpan={canEdit ? 8 : 7} icon={FlaskConical} title="Aún no hay residuos">
+                  Los residuos se registran en Proveedores; después aparecen aquí para validarlos.
+                </EmptyRow>
+              ))}
           </tbody>
         </table>
       </div>
-      <p className="field-hint">
+      <p className="sca-footnote">
         El color de cada valor se calcula con los estándares vigentes; el dictamen es el que se dio al capturar la validación.
         Solo los residuos en verde o amarillo se pueden programar y recibir en báscula.
       </p>
