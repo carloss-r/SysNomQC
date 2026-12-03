@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { clearAccessCache } from "@/lib/access-cache";
+import { reportServerIncident } from "@/lib/incidents";
 import type { Access } from "@/lib/permissions";
 import { clientIp } from "@/lib/rate-limit";
 import { createServiceClient } from "@/lib/supabase-admin";
@@ -35,8 +36,13 @@ export async function recordAudit(
       user_agent: request.headers.get("user-agent")?.slice(0, 200) ?? null,
       meta: meta ?? {},
     });
-    if (error) console.error("[auditoría] no se pudo guardar:", error.message);
+    if (error) {
+      console.error("[auditoría] no se pudo guardar:", error.message);
+      // Un movimiento sin registro en la bitácora es justo lo que el historial debe evitar: se avisa.
+      reportServerIncident("bitácora · no se guardó un movimiento", error, { action, target, user: access.email });
+    }
   } catch (error) {
     console.error("[auditoría] error inesperado:", error);
+    reportServerIncident("bitácora · error inesperado", error, { action, target, user: access.email });
   }
 }

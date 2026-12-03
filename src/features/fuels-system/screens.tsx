@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { fmt, LEVEL_LABELS, productUsable, supplierApproved, type SemaphoreLevel } from "@/lib/fuels";
 import { CommercialTab } from "@/features/fuels/commercial-tab";
 import { EcologyTab } from "@/features/fuels/ecology-tab";
+import { HistoryTab } from "@/features/fuels/history-tab";
 import { ScaleTab } from "@/features/fuels/scale-tab";
 import { ScheduleTab } from "@/features/fuels/schedule-tab";
 import { SemaphoreCard } from "@/features/fuels/semaphore";
@@ -222,6 +223,17 @@ export function EcologyScreen() {
       <SemaphoreCard summary={summary} onCaptureCoke={perms.ecology ? () => open({ type: "coke", month: today.slice(0, 7) }) : undefined} />
       <section className="sca-panel">
         <EcologyTab today={today} receptions={receptions} schedule={schedule} products={products} coke={coke} canEdit={perms.ecology} onCoke={(month) => open({ type: "coke", month })} />
+      </section>
+    </Screen>
+  );
+}
+
+export function HistoryScreen() {
+  const { today } = useFuels();
+  return (
+    <Screen title="Historial" description="Quién dio de alta, validó, programó, pesó o cambió algo en el SCA, y cuándo. Sirve para aclarar cualquier incidencia.">
+      <section className="sca-panel">
+        <HistoryTab today={today} />
       </section>
     </Screen>
   );

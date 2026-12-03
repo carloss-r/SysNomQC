@@ -25,6 +25,7 @@ export async function saveSupplier(request: NextRequest, id: number | null) {
     });
     if (error) return fuelDatabaseError(error, id ? "editar proveedor" : "crear proveedor");
     await recordAudit(request, auth.access, id ? "fuels.supplier.update" : "fuels.supplier.create", data as number, {
+      name: supplier.business_name,
       products: products.length,
       status: supplier.status,
     });

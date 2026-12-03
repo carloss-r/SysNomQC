@@ -25,7 +25,16 @@ export async function POST(request: NextRequest) {
     });
     if (error) return fuelDatabaseError(error, "validación");
     const result = data as { id: number; level: string };
-    await recordAudit(request, auth.access, "fuels.validation.create", v.product_id, { validation: result.id, level: result.level });
+    await recordAudit(request, auth.access, "fuels.validation.create", v.product_id, {
+      validation: result.id,
+      level: result.level,
+      sampled_on: v.sampled_on,
+      lab_folio: v.lab_folio ?? null,
+      sulfur_pct: v.sulfur_pct,
+      chlorine_pct: v.chlorine_pct,
+      calorific_value: v.calorific_value,
+      water_pct: v.water_pct,
+    });
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
     if (error instanceof BadJsonError) return NextResponse.json({ error: error.message }, { status: 400 });
