@@ -2,7 +2,10 @@
 // Estas fórmulas y límites son los mismos que aplica la base de datos
 // (supabase/migrations/202611100001_combustibles_alternos.sql); la base es la que bloquea.
 
-/** Candados de calidad de M1: lo que no los cumple no se guarda. */
+/**
+ * Límites duros históricos. El de cloro sigue rigiendo el análisis por embarque en báscula;
+ * la validación de residuos usa los estándares editables (fuel_quality_standards).
+ */
 export const QUALITY_LIMITS = {
   minCalorific: 5000, // cal/g
   maxChlorine: 1.8, // %
@@ -40,10 +43,15 @@ export type FuelProduct = {
   id: number;
   supplier_id: number;
   name: string;
-  calorific_value: number;
-  chlorine_pct: number;
-  water_pct: number;
-  sulfur_pct: number;
+  description: string | null;
+  /** Valores de la última validación (null mientras no se valida). */
+  calorific_value: number | null;
+  chlorine_pct: number | null;
+  water_pct: number | null;
+  sulfur_pct: number | null;
+  validation_level: ValidationLevel;
+  validated_on: string | null;
+  validated_by_name: string | null;
   scheme: CommercialScheme;
   rate_per_ton: number;
   active: boolean;
@@ -208,25 +216,79 @@ export function computeMonth(
 }
 
 // ---------------------------------------------------------------------------
-// Candados de M1
+// Validación de residuos (semáforo contra nuestros estándares)
+// Misma regla que fuel_param_level / fuel_worst_level en la base.
 // ---------------------------------------------------------------------------
-export type QualityInput = { name: string; calorific_value: number | null; chlorine_pct: number | null; water_pct: number | null; sulfur_pct: number | null };
+export type ValidationLevel = "pendiente" | "verde" | "amarillo" | "rojo";
+export type QualityParam = "sulfur" | "chlorine" | "calorific" | "water";
+export const VALIDATION_LABELS: Record<ValidationLevel, string> = { pendiente: "Sin validar", verde: "Verde", amarillo: "Amarillo", rojo: "Rojo" };
 
-/** Lista de motivos por los que el análisis no pasa (vacía = aprobado). */
-export function qualityProblems(product: QualityInput): string[] {
-  const name = product.name.trim() || "El producto";
-  const problems: string[] = [];
-  const { calorific_value: cal, chlorine_pct: cl, water_pct: water, sulfur_pct: sulfur } = product;
-  if ([cal, cl, water, sulfur].some((value) => value === null || Number.isNaN(value))) {
-    return [`${name}: completa el análisis (poder calorífico, cloro, agua y azufre).`];
-  }
-  if (cal! < QUALITY_LIMITS.minCalorific) problems.push(`${name}: ${fmt(cal!, 0)} cal/g (mínimo ${fmt(QUALITY_LIMITS.minCalorific, 0)}).`);
-  if (cl! > QUALITY_LIMITS.maxChlorine) problems.push(`${name}: ${fmt(cl!, 2)} % de cloro (máximo ${fmt(QUALITY_LIMITS.maxChlorine, 2)} %).`);
-  if (water! > QUALITY_LIMITS.maxWater) problems.push(`${name}: ${fmt(water!, 1)} % de agua (máximo ${fmt(QUALITY_LIMITS.maxWater, 1)} %).`);
-  if (sulfur! > QUALITY_LIMITS.maxSulfur) problems.push(`${name}: ${fmt(sulfur!, 2)} % de azufre (máximo ${fmt(QUALITY_LIMITS.maxSulfur, 1)} %).`);
-  if (cal! > 15000 || [cl!, water!, sulfur!].some((value) => value < 0)) problems.push(`${name}: revisa los valores del análisis.`);
-  return problems;
+export type FuelStandard = {
+  parameter: QualityParam;
+  label: string;
+  unit: string;
+  /** max: entre menos, mejor (azufre, cloro, humedad). min: entre más, mejor (poder calorífico). */
+  direction: "max" | "min";
+  green_limit: number;
+  red_limit: number;
+  sort_order: number;
+  updated_at: string;
+  updated_by_name: string | null;
+};
+
+export type FuelValidation = {
+  id: number;
+  product_id: number;
+  supplier_id: number;
+  sampled_on: string;
+  lab_folio: string | null;
+  sulfur_pct: number;
+  chlorine_pct: number;
+  calorific_value: number;
+  water_pct: number;
+  sulfur_level: ValidationLevel;
+  chlorine_level: ValidationLevel;
+  calorific_level: ValidationLevel;
+  water_level: ValidationLevel;
+  level: ValidationLevel;
+  notes: string | null;
+  created_at: string;
+  created_by_name: string | null;
+};
+
+/** Parámetros en el orden en que se capturan, con su campo en producto / validación. */
+export const QUALITY_PARAMS: { key: QualityParam; field: "sulfur_pct" | "chlorine_pct" | "calorific_value" | "water_pct"; label: string; unit: string; decimals: number }[] = [
+  { key: "sulfur", field: "sulfur_pct", label: "Azufre", unit: "%", decimals: 2 },
+  { key: "chlorine", field: "chlorine_pct", label: "Cloro", unit: "%", decimals: 2 },
+  { key: "calorific", field: "calorific_value", label: "Poder calorífico", unit: "cal/g", decimals: 0 },
+  { key: "water", field: "water_pct", label: "Humedad", unit: "%", decimals: 1 },
+];
+
+export function paramLevel(standard: Pick<FuelStandard, "direction" | "green_limit" | "red_limit"> | undefined, value: number | null): ValidationLevel {
+  if (!standard || value === null || Number.isNaN(value)) return "pendiente";
+  if (standard.direction === "max") return value <= standard.green_limit ? "verde" : value <= standard.red_limit ? "amarillo" : "rojo";
+  return value >= standard.green_limit ? "verde" : value >= standard.red_limit ? "amarillo" : "rojo";
 }
+
+export function worstLevel(levels: ValidationLevel[]): ValidationLevel {
+  if (levels.includes("rojo")) return "rojo";
+  if (levels.includes("amarillo")) return "amarillo";
+  if (levels.includes("pendiente")) return "pendiente";
+  return "verde";
+}
+
+/** Rangos legibles de un estándar: { verde: "≤ 0.80 %", amarillo: "0.81 – 1.00 %", rojo: "> 1.00 %" }. */
+export function standardRanges(standard: FuelStandard, decimals: number) {
+  const n = (value: number) => fmt(value, decimals);
+  const unit = standard.unit === "%" ? " %" : ` ${standard.unit}`;
+  return standard.direction === "max"
+    ? { verde: `≤ ${n(standard.green_limit)}${unit}`, amarillo: `> ${n(standard.green_limit)} y ≤ ${n(standard.red_limit)}${unit}`, rojo: `> ${n(standard.red_limit)}${unit}` }
+    : { verde: `≥ ${n(standard.green_limit)}${unit}`, amarillo: `≥ ${n(standard.red_limit)} y < ${n(standard.green_limit)}${unit}`, rojo: `< ${n(standard.red_limit)}${unit}` };
+}
+
+/** Un residuo se puede programar y recibir solo con su última validación en verde o amarillo. */
+export const productUsable = (product: Pick<FuelProduct, "active" | "validation_level" | "calorific_value">) =>
+  product.active && (product.validation_level === "verde" || product.validation_level === "amarillo") && product.calorific_value !== null;
 
 export const RFC_PATTERN = /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/;
 

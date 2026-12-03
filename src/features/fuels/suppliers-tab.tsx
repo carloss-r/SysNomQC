@@ -2,7 +2,7 @@
 
 import { FileText, Pencil, Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import { fmt, permitState, SCHEME_LABELS, supplierApproved, type FuelSupplier } from "@/lib/fuels";
+import { fmt, permitState, SCHEME_LABELS, supplierApproved, VALIDATION_LABELS, type FuelSupplier } from "@/lib/fuels";
 import { ExportButtons } from "@/shared/reports/export-buttons";
 import { fileSafe, type Report } from "@/shared/reports/report-export";
 import { useNotify } from "@/shared/ui/notice-provider";
@@ -28,7 +28,7 @@ function supplierReport(supplier: FuelSupplier, today: string, generatedBy: stri
     summary: [
       ["Permiso SEMARNAT", supplier.permit_number ?? "Sin número"],
       ["Vigencia", formatDay(supplier.permit_valid_until)],
-      ["Productos autorizados", active.length],
+      ["Residuos registrados", active.length],
     ],
     sections: [
       {
@@ -47,17 +47,18 @@ function supplierReport(supplier: FuelSupplier, today: string, generatedBy: stri
         ],
       },
       {
-        title: "Parámetros de calidad",
+        title: "Residuos y última validación",
         columns: [
-          { header: "Producto", width: 34 },
-          { header: "Poder calorífico (cal/g)", width: 16, align: "right" },
-          { header: "Cloro (%)", width: 10, align: "right" },
-          { header: "Agua (%)", width: 10, align: "right" },
+          { header: "Residuo", width: 30 },
           { header: "Azufre (%)", width: 10, align: "right" },
+          { header: "Cloro (%)", width: 10, align: "right" },
+          { header: "Poder calorífico (cal/g)", width: 16, align: "right" },
+          { header: "Humedad (%)", width: 10, align: "right" },
+          { header: "Validación", width: 12 },
           { header: "Esquema", width: 12 },
         ],
-        rows: active.map((item) => [item.name, fmt(item.calorific_value, 0), fmt(item.chlorine_pct, 2), fmt(item.water_pct, 1), fmt(item.sulfur_pct, 2), SCHEME_LABELS[item.scheme]]),
-        empty: "Sin productos autorizados.",
+        rows: active.map((item) => [item.name, fmt(item.sulfur_pct, 2), fmt(item.chlorine_pct, 2), fmt(item.calorific_value, 0), fmt(item.water_pct, 1), VALIDATION_LABELS[item.validation_level], SCHEME_LABELS[item.scheme]]),
+        empty: "Sin residuos registrados.",
       },
     ],
     generatedBy,
@@ -113,7 +114,7 @@ export function SuppliersTab({
       <div className="table-scroll">
         <table className="employee-table">
           <thead>
-            <tr><th>Razón social</th><th className="hide-phone">RFC</th><th>Estatus técnico</th><th className="hide-phone">Vigencia de permiso</th><th className="hide-tablet">Productos</th><th>Acciones</th></tr>
+            <tr><th>Razón social</th><th className="hide-phone">RFC</th><th>Estatus técnico</th><th className="hide-phone">Vigencia de permiso</th><th className="hide-tablet">Residuos para quema</th><th>Acciones</th></tr>
           </thead>
           <tbody>
             {rows.map((item) => {
@@ -128,7 +129,15 @@ export function SuppliersTab({
                     {!approved && <><br /><small className="epp-muted">{item.status === "rechazado" ? item.status_note ?? "Rechazado" : "Permiso vencido"}</small></>}
                   </td>
                   <td className="hide-phone"><PermitBadge validUntil={item.permit_valid_until} today={today} /></td>
-                  <td className="hide-tablet epp-muted">{products.map((product) => `${product.name} (${fmt(product.calorific_value, 0)} cal/g)`).join(", ") || "—"}</td>
+                  <td className="hide-tablet">
+                    {products.length === 0 ? "—" : (
+                      <div className="invoice-badges">
+                        {products.map((product) => (
+                          <span key={product.id} className={`fuel-value fuel-value-${product.validation_level}`} title={`Validación: ${VALIDATION_LABELS[product.validation_level]}`}>{product.name}</span>
+                        ))}
+                      </div>
+                    )}
+                  </td>
                   <td className="row-actions">
                     <div className="epp-actions">
                       {canEdit && <button className="button button-outline" onClick={() => onEdit(item)}><Pencil size={14} /> Editar</button>}
@@ -139,7 +148,7 @@ export function SuppliersTab({
                 </tr>
               );
             })}
-            {rows.length === 0 && <tr><td colSpan={6} className="epp-empty">{suppliers.length ? "Ningún proveedor coincide con el filtro." : "Aún no hay proveedores. Da de alta el primero con su análisis y permiso SEMARNAT."}</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={6} className="epp-empty">{suppliers.length ? "Ningún proveedor coincide con el filtro." : "Aún no hay proveedores. Da de alta el primero con sus residuos y permiso SEMARNAT."}</td></tr>}
           </tbody>
         </table>
       </div>

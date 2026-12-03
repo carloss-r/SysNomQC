@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Building2, CalendarDays, Leaf, Receipt, Scale } from "lucide-react";
+import { Building2, CalendarDays, FlaskConical, Leaf, Receipt, Scale } from "lucide-react";
 import type { Permission } from "@/lib/permissions";
 
 /** Ruta base del sistema de combustibles alternos (SCA). No aparece en el menú del sistema principal. */
@@ -15,13 +15,16 @@ export type ScaNavSection = { title: string; items: ScaNavItem[] };
 export const SCA_NAVIGATION: ScaNavSection[] = [
   {
     title: "Expedientes",
-    items: [{ href: SCA_HOME, label: "Proveedores", hint: "M1 · Homologación", icon: Building2, permission: "fuels.view" }],
+    items: [
+      { href: SCA_HOME, label: "Proveedores", hint: "M1 · Alta y residuos", icon: Building2, permission: "fuels.view" },
+      { href: `${SCA_BASE}/validacion`, label: "Validación", hint: "M1 · Semáforo de calidad", icon: FlaskConical, permission: "fuels.view" },
+    ],
   },
   {
     title: "Operación",
     items: [
-      { href: `${SCA_BASE}/bascula`, label: "Báscula", hint: "M3 · Manifiestos y pesaje", icon: Scale, permission: "fuels.view" },
       { href: `${SCA_BASE}/programacion`, label: "Programación", hint: "M2 · Agenda logística", icon: CalendarDays, permission: "fuels.view" },
+      { href: `${SCA_BASE}/bascula`, label: "Báscula", hint: "M3 · Manifiestos y pesaje", icon: Scale, permission: "fuels.view" },
     ],
   },
   {

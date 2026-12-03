@@ -8,6 +8,7 @@ import { ScaleTab } from "@/features/fuels/scale-tab";
 import { ScheduleTab } from "@/features/fuels/schedule-tab";
 import { SemaphoreCard } from "@/features/fuels/semaphore";
 import { SuppliersTab } from "@/features/fuels/suppliers-tab";
+import { StandardsPanel, ValidationTab } from "@/features/fuels/validation-tab";
 import { LoadingState } from "@/shared/ui/loading";
 import { useFuels } from "./fuels-data";
 
@@ -86,11 +87,27 @@ export function SuppliersScreen() {
     <Screen
       code="M1 · Proveedores y expedientes"
       title="Proveedores"
-      description="Homologación con permiso SEMARNAT vigente y análisis químico dentro de los candados de calidad."
+      description="Alta con permiso SEMARNAT vigente y uno o varios residuos para quema por proveedor. Cada residuo se valida después en Validación."
       actions={perms.suppliers && <button className="button button-gold" onClick={() => open({ type: "supplier", supplier: null })}><Plus size={17} /> Nuevo proveedor</button>}
     >
       <section className="sca-panel">
         <SuppliersTab suppliers={suppliers} today={today} canEdit={perms.suppliers} onEdit={(supplier) => open({ type: "supplier", supplier })} />
+      </section>
+    </Screen>
+  );
+}
+
+export function ValidationScreen() {
+  const { suppliers, standards, perms, open } = useFuels();
+  return (
+    <Screen
+      code="M1 · Validación de residuos"
+      title="Validación"
+      description="Azufre, cloro, poder calorífico y humedad de cada residuo contra nuestros estándares: verde, amarillo o rojo. Solo verde y amarillo pasan a Programación."
+    >
+      <StandardsPanel standards={standards} canEdit={perms.validation} onEdit={() => open({ type: "standards" })} />
+      <section className="sca-panel">
+        <ValidationTab suppliers={suppliers} standards={standards} canEdit={perms.validation} onValidate={(product) => open({ type: "validation", product })} />
       </section>
     </Screen>
   );

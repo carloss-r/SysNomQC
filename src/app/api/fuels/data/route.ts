@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import type { FuelCoke, FuelProduct, FuelReception, FuelSchedule, FuelSupplier } from "@/lib/fuels";
+import type { FuelCoke, FuelProduct, FuelReception, FuelSchedule, FuelStandard, FuelSupplier, FuelValidation } from "@/lib/fuels";
 import { plantToday } from "@/lib/fuels";
 import { reportServerIncident } from "@/lib/incidents";
 import { getAuthenticatedClient } from "../../employees/_server";
@@ -10,6 +10,8 @@ const NUMERIC = {
   schedule: ["estimated_tons"],
   reception: ["calorific_value", "gross_kg", "tare_kg", "net_kg", "chlorine_pct", "rate_per_ton", "subtotal", "month_pct_after"],
   coke: ["coke_tons"],
+  standard: ["green_limit", "red_limit"],
+  validation: ["sulfur_pct", "chlorine_pct", "calorific_value", "water_pct"],
 } as const;
 
 /** PostgREST puede devolver numeric como texto: se normaliza a número. */
@@ -33,7 +35,7 @@ export async function GET(request: NextRequest) {
   const from = requested && /^\d{4}-\d{2}-\d{2}$/.test(requested) ? requested : `${Number(today.slice(0, 4)) - 1}-01-01`;
 
   try {
-    const [suppliers, products, schedule, receptions, coke] = await Promise.all([
+    const [suppliers, products, schedule, receptions, coke, standards, validations] = await Promise.all([
       readAll<Omit<FuelSupplier, "products">>((a, b) => client.from("fuel_suppliers").select("*").order("business_name").range(a, b)),
       readAll<FuelProduct>((a, b) => client.from("fuel_products").select("*").order("name").range(a, b)),
       readAll<FuelSchedule>((a, b) =>
@@ -49,8 +51,10 @@ export async function GET(request: NextRequest) {
           .range(a, b),
       ),
       readAll<FuelCoke>((a, b) => client.from("fuel_coke_consumption").select("*").order("month", { ascending: false }).range(a, b)),
+      readAll<FuelStandard>((a, b) => client.from("fuel_quality_standards").select("*").order("sort_order").range(a, b)),
+      readAll<FuelValidation>((a, b) => client.from("fuel_validations").select("*").order("created_at", { ascending: false }).range(a, b)),
     ]);
-    for (const [name, result] of Object.entries({ suppliers, products, schedule, receptions, coke })) {
+    for (const [name, result] of Object.entries({ suppliers, products, schedule, receptions, coke, standards, validations })) {
       if (result.error) return fuelDatabaseError(result.error, `leer ${name}`);
     }
 
@@ -74,6 +78,8 @@ export async function GET(request: NextRequest) {
       schedule: schedule.rows.map((row) => strip(numbers(row, NUMERIC.schedule))),
       receptions: receptions.rows.map((row) => strip(numbers(row, NUMERIC.reception))),
       coke: coke.rows.map((row) => strip(numbers(row, NUMERIC.coke))),
+      standards: standards.rows.map((row) => strip(numbers(row, NUMERIC.standard))),
+      validations: validations.rows.map((row) => strip(numbers(row, NUMERIC.validation))),
     });
   } catch (error) {
     reportServerIncident("api · combustibles · leer", error);

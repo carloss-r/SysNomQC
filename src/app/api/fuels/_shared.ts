@@ -10,13 +10,28 @@ const text = (max: number) => z.string().trim().max(max);
 const optionalText = (max: number) => z.string().trim().max(max).nullable().optional().transform((value) => value || null);
 const percent = z.number().min(0).max(100);
 
+/** Residuo o producto para quema: en el alta solo lleva nombre; el análisis se captura en Validación. */
 export const productSchema = z.object({
   id: z.number().int().positive().nullable().optional(),
   name: text(120).min(2),
-  calorific_value: z.number().min(0).max(20000),
-  chlorine_pct: percent,
-  water_pct: percent,
+  description: optionalText(300),
+});
+
+export const validationSchema = z.object({
+  product_id: z.number().int().positive(),
+  sampled_on: day,
+  lab_folio: optionalText(60),
   sulfur_pct: percent,
+  chlorine_pct: percent,
+  calorific_value: z.number().min(0).max(20000),
+  water_pct: percent,
+  notes: optionalText(300),
+});
+
+export const standardSchema = z.object({
+  parameter: z.enum(["sulfur", "chlorine", "calorific", "water"]),
+  green_limit: z.number().min(0).max(20000),
+  red_limit: z.number().min(0).max(20000),
 });
 
 export const supplierSchema = z.object({
@@ -104,7 +119,7 @@ export function fuelDatabaseError(error: { code?: string; message: string }, con
   }
   if (["42P01", "PGRST205", "PGRST202", "42883"].includes(error.code ?? "")) {
     return NextResponse.json(
-      { error: "Falta ejecutar en Supabase la migración 202611100001_combustibles_alternos.sql." },
+      { error: "Faltan migraciones de combustibles en Supabase (202611100001_combustibles_alternos.sql y 202612030001_combustibles_validacion.sql)." },
       { status: 503 },
     );
   }

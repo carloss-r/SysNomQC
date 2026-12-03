@@ -127,7 +127,13 @@ function ScaFrame({ children }: { children: ReactNode }) {
               {section.items.map((item) => {
                 const Icon = item.icon;
                 const active = current?.href === item.href;
-                const badge = item.href.endsWith("/bascula") && stats.inPlant ? stats.inPlant : item.href.endsWith("/proveedores") && stats.expiring ? stats.expiring : 0;
+                const badge = item.href.endsWith("/bascula")
+                  ? stats.inPlant
+                  : item.href.endsWith("/proveedores")
+                    ? stats.expiring
+                    : item.href.endsWith("/validacion")
+                      ? stats.unvalidated
+                      : 0;
                 return (
                   <Link key={item.href} href={item.href} className={`sca-nav-link${active ? " active" : ""}`} aria-current={active ? "page" : undefined} onClick={() => setMenuOpen(false)}>
                     <Icon size={18} />
