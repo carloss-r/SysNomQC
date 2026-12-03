@@ -19,11 +19,11 @@ export function AccessCta({ href }: { href: string }) {
   return (
     <>
       <div>
-        <h2>{signedIn ? `${text.signedInTitle}${firstName ? `, ${firstName}` : ""}` : text.title}</h2>
+        <h2 className="landing-access-title">{signedIn ? `${text.signedInTitle}${firstName ? `, ${firstName}` : ""}` : text.title}</h2>
         <p>{signedIn ? text.signedInText : text.text}</p>
       </div>
-      <Link className="landing-btn light" href={href} prefetch={false}>
-        {signedIn ? <>{text.signedInButton} <ArrowRight size={18} /></> : <><LogIn size={18} /> {text.button}</>}
+      <Link className="landing-btn outline" href={href} prefetch={false}>
+        {signedIn ? <>{text.signedInButton} <ArrowRight size={16} /></> : <><LogIn size={16} /> {text.button}</>}
       </Link>
     </>
   );
