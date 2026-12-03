@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, CalendarPlus, Fuel, Plus, Truck } from "lucide-react";
+import { ArrowRight, CalendarPlus, FlaskConical, Fuel, Plus, Truck } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -133,6 +133,7 @@ export function ValidationScreen() {
     <Screen
       title="Validación"
       description="Azufre, cloro, poder calorífico y humedad de cada residuo contra nuestros estándares. Solo verde y amarillo pasan a Programación."
+      actions={perms.validation && <button className="button button-gold" onClick={() => open({ type: "validation", product: null })}><FlaskConical size={17} /> Nueva validación</button>}
     >
       <section className="sca-panel">
         <ValidationTab suppliers={suppliers} standards={standards} canEdit={perms.validation} onValidate={(product) => open({ type: "validation", product })} />

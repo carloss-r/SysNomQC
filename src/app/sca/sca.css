@@ -468,3 +468,58 @@
   :root[data-system="sca"] .modal, :root[data-system="sca"] .modal-backdrop { animation: none !important; transition: none !important; }
   .sca-root .button, :root[data-system="sca"] .button { transition: none; }
 }
+
+/* ---- Validación: tabla compacta ---- */
+.sca-root .sca-table-compact th { height: 34px; padding: 0 12px; }
+.sca-root .sca-table-compact td { padding: 7px 12px; font-size: 13px; line-height: 1.35; vertical-align: middle; }
+.sca-root .sca-table-compact th:first-child, .sca-root .sca-table-compact td:first-child { padding-left: 16px; }
+.sca-root .sca-table-compact th:last-child, .sca-root .sca-table-compact td:last-child { padding-right: 12px; }
+.sca-root .sca-table-compact td.row-actions { width: 1%; }
+.sca-root .sca-table-compact .sca-ghost { width: 30px; height: 30px; }
+.sca-root .sca-sub { display: block; margin-top: 1px; color: var(--muted); font-size: 11.5px; font-weight: 400; }
+.sca-root .sca-ghost.sca-ghost-accent { color: var(--sca-accent-text); background: var(--sca-accent-soft); }
+.sca-root .sca-ghost.sca-ghost-accent:hover:not(:disabled) { color: var(--sca-on-accent); background: var(--sca-accent); }
+.sca-root .sca-filter-cards { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px 16px 2px; }
+.sca-root .sca-filter-card { flex-direction: row; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 999px; }
+.sca-root .sca-filter-card strong { font-size: 13px; }
+
+/* ---- Validación: ventana por pasos (proveedor → material → valores) ---- */
+:root[data-system="sca"] .fuel-validation-modal { width: min(640px, 100%); }
+:root[data-system="sca"] .fuel-steps { display: flex; gap: 4px; margin: 0; padding: 12px 22px; border-bottom: 1px solid var(--line); list-style: none; background: var(--surface-2); }
+:root[data-system="sca"] .fuel-step { display: flex; flex: 1; align-items: center; min-width: 0; }
+:root[data-system="sca"] .fuel-step:not(:last-child)::after { content: ""; flex: 1; height: 1px; margin: 0 8px; background: var(--line-strong); }
+:root[data-system="sca"] .fuel-step > button, :root[data-system="sca"] .fuel-step-label { display: inline-flex; align-items: center; gap: 7px; padding: 2px; border: 0; color: var(--muted); background: none; font: inherit; font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+:root[data-system="sca"] .fuel-step > button { cursor: pointer; border-radius: 6px; }
+:root[data-system="sca"] .fuel-step > button:hover { color: var(--ink); }
+:root[data-system="sca"] .fuel-step span span, :root[data-system="sca"] .fuel-step button span { display: grid; width: 20px; height: 20px; place-items: center; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--surface); font-size: 11px; font-variant-numeric: tabular-nums; }
+:root[data-system="sca"] .fuel-step.current .fuel-step-label { color: var(--ink); font-weight: 600; }
+:root[data-system="sca"] .fuel-step.current span span { border-color: var(--sca-accent); color: var(--sca-on-accent); background: var(--sca-accent); }
+:root[data-system="sca"] .fuel-step.done button span { border-color: var(--sca-accent-line); color: var(--sca-accent-text); background: var(--sca-accent-soft); }
+:root[data-system="sca"] .fuel-pick-body { display: grid; gap: 12px; padding: 16px 22px 18px; overflow-y: auto; }
+:root[data-system="sca"] .fuel-pick-body .modal-actions { padding: 0; border: 0; }
+:root[data-system="sca"] .fuel-pick-list { display: grid; gap: 6px; max-height: min(52vh, 420px); margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+:root[data-system="sca"] .fuel-pick { display: flex; width: 100%; align-items: center; gap: 12px; min-height: 56px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); background: var(--surface); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s ease, background-color .15s ease; }
+:root[data-system="sca"] .fuel-pick:hover { border-color: var(--line-strong); background: var(--surface-2); }
+:root[data-system="sca"] .fuel-pick.selected { border-color: var(--sca-accent); box-shadow: 0 0 0 1px var(--sca-accent); }
+:root[data-system="sca"] .fuel-pick-icon { display: grid; flex: none; width: 32px; height: 32px; place-items: center; border-radius: 8px; color: var(--sca-accent-text); background: var(--sca-accent-soft); }
+:root[data-system="sca"] .fuel-pick-text { display: grid; flex: 1; min-width: 0; gap: 1px; }
+:root[data-system="sca"] .fuel-pick-text strong { overflow: hidden; color: var(--ink); font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-system="sca"] .fuel-pick-text small { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-system="sca"] .fuel-pick-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin-bottom: 14px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+:root[data-system="sca"] .fuel-pick-summary > span:not([class]) { display: grid; gap: 1px; min-width: 0; }
+:root[data-system="sca"] .fuel-pick-summary small { color: var(--muted); font-size: 11px; }
+:root[data-system="sca"] .fuel-pick-summary strong { color: var(--ink); font-size: 13.5px; }
+:root[data-system="sca"] .fuel-pick-summary .fuel-level { margin-left: auto; }
+
+@media (max-width: 700px) {
+  .sca-root .employee-table.sca-table-compact tr { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 10px; padding: 12px 14px; }
+  .sca-root .employee-table.sca-table-compact td:first-child { grid-column: 1 / -1; font-size: 14.5px; }
+  .sca-root .employee-table.sca-table-compact td[data-label="Dictamen"] { grid-column: 1 / 4; display: flex; align-items: center; gap: 8px; }
+  .sca-root .employee-table.sca-table-compact td[data-label="Dictamen"]::before { display: none; }
+  .sca-root .employee-table.sca-table-compact td[data-label="Dictamen"] .sca-sub { margin: 0; }
+  .sca-root .employee-table.sca-table-compact td.row-actions { grid-column: 4; display: flex; justify-content: flex-end; margin: 0; }
+  .sca-root .employee-table.sca-table-compact td[data-label]::before { font-size: 11px; }
+  :root[data-system="sca"] .fuel-steps { padding: 10px 14px; }
+  :root[data-system="sca"] .fuel-pick-body { padding: 14px; }
+  :root[data-system="sca"] .fuel-pick-list { max-height: none; }
+}

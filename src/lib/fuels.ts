@@ -257,11 +257,11 @@ export type FuelValidation = {
 };
 
 /** Parámetros en el orden en que se capturan, con su campo en producto / validación. */
-export const QUALITY_PARAMS: { key: QualityParam; field: "sulfur_pct" | "chlorine_pct" | "calorific_value" | "water_pct"; label: string; unit: string; decimals: number }[] = [
-  { key: "sulfur", field: "sulfur_pct", label: "Azufre", unit: "%", decimals: 2 },
-  { key: "chlorine", field: "chlorine_pct", label: "Cloro", unit: "%", decimals: 2 },
-  { key: "calorific", field: "calorific_value", label: "Poder calorífico", unit: "cal/g", decimals: 0 },
-  { key: "water", field: "water_pct", label: "Humedad", unit: "%", decimals: 1 },
+export const QUALITY_PARAMS: { key: QualityParam; field: "sulfur_pct" | "chlorine_pct" | "calorific_value" | "water_pct"; label: string; short: string; unit: string; decimals: number }[] = [
+  { key: "sulfur", field: "sulfur_pct", label: "Azufre", short: "Azufre", unit: "%", decimals: 2 },
+  { key: "chlorine", field: "chlorine_pct", label: "Cloro", short: "Cloro", unit: "%", decimals: 2 },
+  { key: "calorific", field: "calorific_value", label: "Poder calorífico", short: "P. calorífico", unit: "cal/g", decimals: 0 },
+  { key: "water", field: "water_pct", label: "Humedad", short: "Humedad", unit: "%", decimals: 1 },
 ];
 
 export function paramLevel(standard: Pick<FuelStandard, "direction" | "green_limit" | "red_limit"> | undefined, value: number | null): ValidationLevel {
