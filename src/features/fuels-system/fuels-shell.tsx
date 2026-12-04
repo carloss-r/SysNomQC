@@ -176,9 +176,7 @@ function ScaFrame({ children }: { children: ReactNode }) {
       <div className="sca-main">
         <header className="sca-topbar">
           <button ref={openRef} type="button" className="sca-icon sca-only-mobile" onClick={() => setMenuOpen(true)} aria-label="Abrir menú" aria-expanded={menuOpen}><Menu size={20} /></button>
-          <div className="sca-crumb">
-            <span className="sca-mono">SCA</span>
-            <span className="sca-crumb-sep" aria-hidden="true">/</span>
+          <div className="sca-crumb">        
             {current?.step && <span className="sca-crumb-step">Paso {current.step}</span>}
             <strong>{current?.label ?? "Combustibles alternos"}</strong>
           </div>
@@ -188,8 +186,7 @@ function ScaFrame({ children }: { children: ReactNode }) {
             <ThemeToggle />
           </div>
         </header>
-        <div className="sca-content" id="sca-content" tabIndex={-1}>{children}</div>
-        <footer className="sca-footer sca-mono">SCA · Quinta Generación · límite SEMARNAT 30 %</footer>
+        <div className="sca-content" id="sca-content" tabIndex={-1}>{children}</div>      
       </div>
     </div>
   );
