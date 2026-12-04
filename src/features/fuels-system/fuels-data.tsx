@@ -50,7 +50,8 @@ export type FuelsDialog =
   | { type: "exit"; reception: FuelReception }
   | { type: "closed"; reception: FuelReception }
   | { type: "coke"; month?: string }
-  | { type: "validation"; product: FuelProduct }
+  /** product null: la ventana empieza eligiendo proveedor y material. */
+  | { type: "validation"; product: FuelProduct | null }
   | { type: "standards" }
   | null;
 
@@ -201,10 +202,9 @@ export function FuelsDataProvider({ children }: { children: ReactNode }) {
       )}
       {dialog?.type === "validation" && (
         <ValidationModal
-          product={dialog.product}
-          supplier={suppliers.find((item) => item.id === dialog.product.supplier_id)}
+          initialProduct={dialog.product}
+          suppliers={suppliers}
           standards={standards}
-          history={validations.filter((row) => row.product_id === dialog.product.id)}
           today={today}
           onClose={close}
           onSaved={reload}

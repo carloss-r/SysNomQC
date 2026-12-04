@@ -1,6 +1,6 @@
 "use client";
 
-import { FlaskConical, Pencil, Save, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
+import { ArrowLeft, Building2, ChevronRight, FlaskConical, Pencil, Save, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { describeError, requestApi } from "@/lib/api-client";
 import {
@@ -13,7 +13,6 @@ import {
   type FuelProduct,
   type FuelStandard,
   type FuelSupplier,
-  type FuelValidation,
   type QualityParam,
   type ValidationLevel,
 } from "@/lib/fuels";
@@ -24,7 +23,7 @@ import { Field } from "@/shared/ui/field";
 import { BusyLabel } from "@/shared/ui/loading";
 import { useNotify } from "@/shared/ui/notice-provider";
 import { EmptyRow } from "./empty-state";
-import { formatDateTime, formatDay, parseNumber } from "./format";
+import { formatDay, parseNumber } from "./format";
 import { FUELS_SUBTITLE } from "./suppliers-tab";
 
 const standardOf = (standards: FuelStandard[], key: QualityParam) => standards.find((item) => item.parameter === key);
@@ -181,31 +180,37 @@ export function ValidationTab({
         <ExportButtons build={(by) => validationReport(rows, standards, by)} />
       </div>
       <div className="table-scroll">
-        <table className="employee-table">
+        <table className="employee-table sca-table-compact">
           <thead>
             <tr>
               <th>Residuo</th>
-              {QUALITY_PARAMS.map((param) => <th key={param.key} className="sca-num">{param.label} <small>{param.unit}</small></th>)}
+              {QUALITY_PARAMS.map((param) => <th key={param.key} className="sca-num">{param.short} <small>{param.unit}</small></th>)}
               <th>Dictamen</th>
-              <th className="hide-tablet">Último muestreo</th>
               {canEdit && <th><span className="sr-only">Acciones</span></th>}
             </tr>
           </thead>
           <tbody>
             {rows.map(({ supplier, product, levels }) => (
               <tr key={product.id}>
-                <td><strong>{product.name}</strong><br /><small className="epp-muted">{supplier.business_name}</small></td>
+                <td><strong>{product.name}</strong><small className="sca-sub">{supplier.business_name}</small></td>
                 {QUALITY_PARAMS.map((param) => (
-                  <td key={param.key} className="sca-num" data-label={`${param.label} (${param.unit})`}>
+                  <td key={param.key} className="sca-num" data-label={`${param.short} (${param.unit})`}>
                     <ValueChip value={product[param.field]} level={product.validation_level === "pendiente" ? "pendiente" : levels[param.key]} decimals={param.decimals} unit={param.unit} />
                   </td>
                 ))}
-                <td data-label="Dictamen"><ValidationBadge level={product.validation_level} /></td>
-                <td className="hide-tablet epp-muted" data-label="Muestreo">{product.validated_on ? <>{formatDay(product.validated_on)}<br /><small>{product.validated_by_name ?? ""}</small></> : "—"}</td>
+                <td data-label="Dictamen">
+                  <ValidationBadge level={product.validation_level} />
+                  {product.validated_on && <small className="sca-sub" title={product.validated_by_name ?? undefined}>{formatDay(product.validated_on)}</small>}
+                </td>
                 {canEdit && (
                   <td className="row-actions">
-                    <button className={`button ${product.validation_level === "pendiente" ? "button-gold" : "button-outline"}`} onClick={() => onValidate(product)}>
-                      <FlaskConical size={14} /> {product.validation_level === "pendiente" ? "Validar" : "Nueva validación"}
+                    <button
+                      className={`icon-button sca-ghost${product.validation_level === "pendiente" ? " sca-ghost-accent" : ""}`}
+                      onClick={() => onValidate(product)}
+                      aria-label={`${product.validation_level === "pendiente" ? "Validar" : "Nueva validación de"} ${product.name}`}
+                      title={product.validation_level === "pendiente" ? "Validar" : "Nueva validación"}
+                    >
+                      <FlaskConical size={16} />
                     </button>
                   </td>
                 )}
@@ -213,11 +218,11 @@ export function ValidationTab({
             ))}
             {rows.length === 0 &&
               (all.length ? (
-                <EmptyRow colSpan={canEdit ? 8 : 7} icon={SearchX} title={filter === "pendiente" && !query ? "Todo validado" : "Sin coincidencias"}>
+                <EmptyRow colSpan={canEdit ? 7 : 6} icon={SearchX} title={filter === "pendiente" && !query ? "Todo validado" : "Sin coincidencias"}>
                   {filter === "pendiente" && !query ? "No hay residuos esperando análisis." : "Ningún residuo coincide con la búsqueda o el filtro."}
                 </EmptyRow>
               ) : (
-                <EmptyRow colSpan={canEdit ? 8 : 7} icon={FlaskConical} title="Aún no hay residuos">
+                <EmptyRow colSpan={canEdit ? 7 : 6} icon={FlaskConical} title="Aún no hay residuos">
                   Los residuos se registran en Proveedores; después aparecen aquí para validarlos.
                 </EmptyRow>
               ))}
@@ -233,27 +238,56 @@ export function ValidationTab({
 }
 
 // ---------------------------------------------------------------------------
-// Captura de una validación
+// Captura de una validación en tres pasos: proveedor → material → valores.
+// Si se abre desde un renglón de la tabla, empieza directo en el paso 3.
 // ---------------------------------------------------------------------------
+type Step = 1 | 2 | 3;
+const STEPS: { step: Step; label: string }[] = [
+  { step: 1, label: "Proveedor" },
+  { step: 2, label: "Material" },
+  { step: 3, label: "Validación" },
+];
+
+function Stepper({ step, onGo }: { step: Step; onGo: (step: Step) => void }) {
+  return (
+    <ol className="fuel-steps" aria-label="Pasos">
+      {STEPS.map((item) => {
+        const state = item.step < step ? "done" : item.step === step ? "current" : "todo";
+        return (
+          <li key={item.step} className={`fuel-step ${state}`} aria-current={state === "current" ? "step" : undefined}>
+            {state === "done" ? (
+              <button type="button" onClick={() => onGo(item.step)}><span>{item.step}</span>{item.label}</button>
+            ) : (
+              <span className="fuel-step-label"><span>{item.step}</span>{item.label}</span>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 export function ValidationModal({
-  product,
-  supplier,
+  initialProduct,
+  suppliers,
   standards,
-  history,
   today,
   onClose,
   onSaved,
 }: {
-  product: FuelProduct;
-  supplier: FuelSupplier | undefined;
+  initialProduct: FuelProduct | null;
+  suppliers: FuelSupplier[];
   standards: FuelStandard[];
-  history: FuelValidation[];
   today: string;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
   const { session } = useAuth();
   const notify = useNotify();
+  const [step, setStep] = useState<Step>(initialProduct ? 3 : 1);
+  const [supplierId, setSupplierId] = useState<number | null>(initialProduct?.supplier_id ?? null);
+  const [productId, setProductId] = useState<number | null>(initialProduct?.id ?? null);
+  const [query, setQuery] = useState("");
   const [form, setForm] = useState<Record<QualityParam, string> & { sampled_on: string; lab_folio: string; notes: string }>({
     sampled_on: today,
     lab_folio: "",
@@ -266,14 +300,43 @@ export function ValidationModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  const candidates = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    return suppliers
+      .map((supplier) => ({ supplier, products: supplier.products.filter((product) => product.active) }))
+      .filter(({ supplier, products }) => products.length > 0 && (!term || `${supplier.business_name} ${supplier.rfc}`.toLowerCase().includes(term)));
+  }, [suppliers, query]);
+  const supplier = suppliers.find((item) => item.id === supplierId);
+  const materials = supplier?.products.filter((item) => item.active) ?? [];
+  const product = materials.find((item) => item.id === productId);
+
   const values = Object.fromEntries(QUALITY_PARAMS.map((param) => [param.key, parseNumber(form[param.key])])) as Record<QualityParam, number | null>;
   const levels = Object.fromEntries(QUALITY_PARAMS.map((param) => [param.key, paramLevel(standardOf(standards, param.key), values[param.key])])) as Record<QualityParam, ValidationLevel>;
   const complete = QUALITY_PARAMS.every((param) => values[param.key] !== null);
   const overall = complete ? worstLevel(Object.values(levels)) : "pendiente";
 
+  function go(next: Step) {
+    setError("");
+    setStep(next);
+  }
+  function pickSupplier(id: number) {
+    if (id !== supplierId) setProductId(null);
+    setSupplierId(id);
+    const only = suppliers.find((item) => item.id === id)?.products.filter((item) => item.active) ?? [];
+    // Con un solo material no hay nada que elegir: pasa directo a capturar.
+    if (only.length === 1) {
+      setProductId(only[0].id);
+      go(3);
+    } else go(2);
+  }
+  function pickProduct(id: number) {
+    setProductId(id);
+    go(3);
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!session) return;
+    if (!session || !product) return;
     if (!complete) {
       setError("Captura azufre, cloro, poder calorífico y humedad.");
       return;
@@ -314,80 +377,123 @@ export function ValidationModal({
     }
   }
 
+  const subtitle =
+    step === 1 ? "Elige el proveedor que entregó la muestra." : step === 2 ? `${supplier?.business_name ?? ""} · elige el material a validar.` : "Cada valor se compara con nuestros estándares.";
+
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
-      <section className="modal modal-form" role="dialog" aria-modal="true" aria-labelledby="fuel-validation-title">
+      <section className="modal modal-form fuel-validation-modal" role="dialog" aria-modal="true" aria-labelledby="fuel-validation-title">
         <div className="modal-header">
           <div className="modal-heading-icon"><FlaskConical size={19} /></div>
           <div>
-            <h2 id="fuel-validation-title">Validar {product.name}</h2>
-            <p>{supplier?.business_name ?? "Proveedor"} · cada valor se compara con nuestros estándares.</p>
+            <h2 id="fuel-validation-title">{step === 3 && product ? `Validar ${product.name}` : "Nueva validación"}</h2>
+            <p>{subtitle}</p>
           </div>
           <button className="icon-button close-modal" onClick={onClose} disabled={busy} aria-label="Cerrar"><X size={20} /></button>
         </div>
-        <form className="employee-form" onSubmit={submit} noValidate>
-          <div className="form-grid fuel-grid-2">
-            <Field label="Fecha de muestreo" required><input type="date" value={form.sampled_on} max={today} onChange={(e) => setForm({ ...form, sampled_on: e.target.value })} /></Field>
-            <Field label="Folio de laboratorio"><input value={form.lab_folio} onChange={(e) => setForm({ ...form, lab_folio: e.target.value })} maxLength={60} /></Field>
-            {QUALITY_PARAMS.map((param) => {
-              const level = levels[param.key];
-              const standard = standardOf(standards, param.key);
-              const ranges = standard ? standardRanges(standard, param.key === "calorific" ? 0 : 2) : null;
-              return (
-                <Field key={param.key} label={`${param.label} (${param.unit})`} required>
-                  <input
-                    inputMode="decimal"
-                    className={level === "pendiente" ? "" : `fuel-input-${level}`}
-                    value={form[param.key]}
-                    onChange={(e) => setForm({ ...form, [param.key]: e.target.value })}
-                    placeholder={ranges ? `Verde ${ranges.verde}` : ""}
-                  />
-                  {level !== "pendiente" && <span className={`fuel-input-level ${level}`}>{VALIDATION_LABELS[level]}{ranges ? ` · verde ${ranges.verde}` : ""}</span>}
-                </Field>
-              );
-            })}
-            <div className="fuel-span-3"><Field label="Observaciones"><input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} maxLength={300} /></Field></div>
+        <Stepper step={step} onGo={go} />
+
+        {step === 1 && (
+          <div className="fuel-pick-body">
+            <label className="search-box">
+              <Search size={15} />
+              <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar proveedor" aria-label="Buscar proveedor" autoFocus />
+              {query && <button type="button" onClick={() => setQuery("")} aria-label="Limpiar búsqueda"><X size={14} /></button>}
+            </label>
+            <ul className="fuel-pick-list">
+              {candidates.map(({ supplier: item, products }) => {
+                const pending = products.filter((product) => product.validation_level === "pendiente").length;
+                return (
+                  <li key={item.id}>
+                    <button type="button" className={`fuel-pick${item.id === supplierId ? " selected" : ""}`} onClick={() => pickSupplier(item.id)}>
+                      <span className="fuel-pick-icon"><Building2 size={16} /></span>
+                      <span className="fuel-pick-text">
+                        <strong>{item.business_name}</strong>
+                        <small>{products.length} {products.length === 1 ? "material" : "materiales"}{pending ? ` · ${pending} sin validar` : ""}</small>
+                      </span>
+                      <ChevronRight size={16} aria-hidden="true" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {candidates.length === 0 && (
+              <p className="epp-empty">{query ? "Ningún proveedor coincide con la búsqueda." : "No hay proveedores con materiales registrados. Agrégalos en Proveedores."}</p>
+            )}
           </div>
+        )}
 
-          {complete && (
-            <div className={`fuel-projection fuel-projection-${overall}`}>
-              <strong>Dictamen: </strong><ValidationBadge level={overall} />
-              <p>
-                {overall === "verde" && "Todos los parámetros dentro de los estándares."}
-                {overall === "amarillo" && "Al menos un parámetro está en zona de precaución. Se podrá programar con seguimiento."}
-                {overall === "rojo" && "Al menos un parámetro está fuera de estándar. Se guardará como rojo y el residuo no se podrá programar ni recibir."}
-              </p>
+        {step === 2 && (
+          <div className="fuel-pick-body">
+            <ul className="fuel-pick-list">
+              {materials.map((item) => (
+                <li key={item.id}>
+                  <button type="button" className={`fuel-pick${item.id === productId ? " selected" : ""}`} onClick={() => pickProduct(item.id)}>
+                    <span className="fuel-pick-icon"><FlaskConical size={16} /></span>
+                    <span className="fuel-pick-text">
+                      <strong>{item.name}</strong>
+                      <small>{item.validated_on ? `Último muestreo ${formatDay(item.validated_on)}` : item.description || "Sin validar"}</small>
+                    </span>
+                    <ValidationBadge level={item.validation_level} />
+                    <ChevronRight size={16} aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="modal-actions">
+              <button type="button" className="button button-neutral" onClick={() => go(1)}><ArrowLeft size={16} /> Atrás</button>
             </div>
-          )}
+          </div>
+        )}
 
-          {history.length > 0 && (
-            <div className="fuel-history">
-              <h3>Validaciones anteriores</h3>
-              <div className="table-scroll">
-                <table className="employee-table">
-                  <thead><tr><th>Muestreo</th>{QUALITY_PARAMS.map((param) => <th key={param.key}>{param.label}</th>)}<th>Dictamen</th></tr></thead>
-                  <tbody>
-                    {history.slice(0, 5).map((row) => (
-                      <tr key={row.id} title={`Capturó ${row.created_by_name ?? "—"} · ${formatDateTime(row.created_at)}`}>
-                        <td>{formatDay(row.sampled_on)}{row.lab_folio ? <><br /><small className="epp-muted">{row.lab_folio}</small></> : null}</td>
-                        {QUALITY_PARAMS.map((param) => (
-                          <td key={param.key}><ValueChip value={row[param.field]} level={row[`${param.key}_level`]} decimals={param.decimals} unit={param.unit} /></td>
-                        ))}
-                        <td><ValidationBadge level={row.level} /></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+        {step === 3 && product && (
+          <form className="employee-form" onSubmit={submit} noValidate>
+            <div className="fuel-pick-summary">
+              <span><small>Proveedor</small><strong>{supplier?.business_name ?? "—"}</strong></span>
+              <span><small>Material</small><strong>{product.name}</strong></span>
+              <ValidationBadge level={product.validation_level} />
+            </div>
+            <div className="form-grid fuel-grid-2">
+              <Field label="Fecha de muestreo" required><input type="date" value={form.sampled_on} max={today} onChange={(e) => setForm({ ...form, sampled_on: e.target.value })} /></Field>
+              <Field label="Folio de laboratorio"><input value={form.lab_folio} onChange={(e) => setForm({ ...form, lab_folio: e.target.value })} maxLength={60} /></Field>
+              {QUALITY_PARAMS.map((param) => {
+                const level = levels[param.key];
+                const standard = standardOf(standards, param.key);
+                const ranges = standard ? standardRanges(standard, param.key === "calorific" ? 0 : 2) : null;
+                return (
+                  <Field key={param.key} label={`${param.label} (${param.unit})`} required>
+                    <input
+                      inputMode="decimal"
+                      className={level === "pendiente" ? "" : `fuel-input-${level}`}
+                      value={form[param.key]}
+                      onChange={(e) => setForm({ ...form, [param.key]: e.target.value })}
+                      placeholder={ranges ? `Verde ${ranges.verde}` : ""}
+                    />
+                    {level !== "pendiente" && <span className={`fuel-input-level ${level}`}>{VALIDATION_LABELS[level]}{ranges ? ` · verde ${ranges.verde}` : ""}</span>}
+                  </Field>
+                );
+              })}
+              <div className="fuel-span-3"><Field label="Observaciones"><input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} maxLength={300} /></Field></div>
+            </div>
+
+            {complete && (
+              <div className={`fuel-projection fuel-projection-${overall}`}>
+                <strong>Dictamen: </strong><ValidationBadge level={overall} />
+                <p>
+                  {overall === "verde" && "Todos los parámetros dentro de los estándares."}
+                  {overall === "amarillo" && "Al menos un parámetro está en zona de precaución. Se podrá programar con seguimiento."}
+                  {overall === "rojo" && "Al menos un parámetro está fuera de estándar. Se guardará como rojo y el residuo no se podrá programar ni recibir."}
+                </p>
               </div>
-            </div>
-          )}
+            )}
 
-          {error && <p className="inline-error" role="alert">{error}</p>}
-          <div className="modal-actions">
-            <button type="button" className="button button-neutral" onClick={onClose} disabled={busy}>Cancelar</button>
-            <button type="submit" className="button button-gold" disabled={busy}><Save size={17} /> {busy ? <BusyLabel>Guardando…</BusyLabel> : "Guardar validación"}</button>
-          </div>
-        </form>
+            {error && <p className="inline-error" role="alert">{error}</p>}
+            <div className="modal-actions">
+              <button type="button" className="button button-neutral" onClick={() => go(materials.length > 1 ? 2 : 1)} disabled={busy}><ArrowLeft size={16} /> Atrás</button>
+              <button type="submit" className="button button-gold" disabled={busy}><Save size={17} /> {busy ? <BusyLabel>Guardando…</BusyLabel> : "Guardar validación"}</button>
+            </div>
+          </form>
+        )}
       </section>
     </div>
   );

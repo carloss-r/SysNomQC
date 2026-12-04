@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Building2, CalendarDays, FlaskConical, Leaf, Receipt, Scale } from "lucide-react";
+import { Building2, CalendarDays, FlaskConical, History, Leaf, Receipt, Scale } from "lucide-react";
 import type { Permission } from "@/lib/permissions";
 
 /** Ruta base del sistema de combustibles alternos (SCA). No aparece en el menú del sistema principal. */
@@ -37,6 +37,7 @@ export const SCA_NAVIGATION: ScaNavSection[] = [
     items: [
       { href: `${SCA_BASE}/comercial`, label: "Comercial", hint: "Tarifas y contabilidad", icon: Receipt, permission: "fuels.commercial" },
       { href: `${SCA_BASE}/ecologia`, label: "Ecología", hint: "Sustitución térmica", icon: Leaf, permission: "fuels.view" },
+      { href: `${SCA_BASE}/historial`, label: "Historial", hint: "Quién hizo qué y cuándo", icon: History, permission: "fuels.view" },
     ],
   },
 ];
