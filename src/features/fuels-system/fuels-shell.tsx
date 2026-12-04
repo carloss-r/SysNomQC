@@ -119,7 +119,6 @@ function ScaFrame({ children }: { children: ReactNode }) {
           <span className="sca-brand-mark"><Flame size={20} /></span>
           <span>
             <strong>SCA</strong>
-            <small>Combustibles alternos</small>
           </span>
           <button ref={closeRef} type="button" className="sca-icon sca-only-mobile" onClick={() => setMenuOpen(false)} aria-label="Cerrar menú"><X size={18} /></button>
         </div>
