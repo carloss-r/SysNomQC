@@ -31,6 +31,7 @@ import { reportClientIncident } from "@/lib/report-incident";
 import { Field } from "@/shared/ui/field";
 import { useNotify } from "@/shared/ui/notice-provider";
 import { usePhotoUrl } from "../hooks/use-photo-url";
+import { CreditPicker } from "./credit-picker";
 import { BusyLabel } from "@/shared/ui/loading";
 
 class PhotoUploadError extends Error {}
@@ -279,20 +280,11 @@ export function EmployeeFormModal({
               <Field label="RFC"><input value={form.rfc} onChange={(event) => updateForm("rfc", event.target.value.toUpperCase())} maxLength={13} /></Field>
               <Field label="Estado civil"><select value={form.marital_status} onChange={(event) => updateForm("marital_status", event.target.value)}><option value="">No especificado</option>{MARITAL_STATUSES.map((status) => <option key={status}>{status}</option>)}</select></Field>
               <Field label="Fecha de nacimiento"><input type="date" value={form.birth_date} onChange={(event) => updateForm("birth_date", event.target.value)} /></Field>
-              <Field label="Créditos activos">
-                <div className="credit-options">
-                  {["Fonacot", "Infonavit"].map((credit) => (
-                    <label className="checkbox-option" key={credit}>
-                      <input
-                        type="checkbox"
-                        checked={form.credits.includes(credit)}
-                        onChange={(event) => updateForm("credits", event.target.checked ? [...form.credits, credit] : form.credits.filter((item) => item !== credit))}
-                      />
-                      {credit}
-                    </label>
-                  ))}
-                </div>
-              </Field>
+              <div className="field credit-field">
+                <span className="field-label">Créditos activos</span>
+                <CreditPicker value={form.credits} known={catalog.credits ?? []} onChange={(next) => updateForm("credits", next)} />
+                <span className="field-hint">Elige de la lista (los más comunes y los ya capturados) o escribe otro y presiona Enter.</span>
+              </div>
             </div>
           </FormSection>
 

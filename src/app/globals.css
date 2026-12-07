@@ -203,6 +203,23 @@ h1, h2, h3, p { margin-top: 0; }
 .field textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 6px; outline: 0; color: var(--ink); background: var(--surface); font: inherit; font-size: 13px; resize: vertical; }
 .field textarea:focus { border-color: var(--focus); box-shadow: 0 0 0 3px rgb(18 128 59 / 9%); }
 .credit-options { display: flex; min-height: 37px; align-items: center; gap: 18px; }
+.credit-field { grid-column: 1 / -1; }
+.credit-picker { position: relative; }
+.credit-picker-box { display: flex; min-height: 37px; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 6px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); cursor: text; }
+.credit-picker-box:focus-within { border-color: var(--focus); box-shadow: 0 0 0 3px rgb(18 128 59 / 9%); }
+.credit-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 9px; border: 1px solid var(--green-line); border-radius: 999px; color: var(--green-text); background: var(--green-bg); font-size: 12px; font-weight: 700; }
+.credit-chip button { display: grid; width: 18px; height: 18px; place-items: center; border: 0; border-radius: 50%; color: inherit; background: transparent; cursor: pointer; }
+.credit-chip button:hover { background: var(--green-soft); }
+.credit-picker-input { display: flex; min-width: 180px; flex: 1; align-items: center; gap: 6px; color: var(--faint); }
+.field .credit-picker-input input { min-height: 27px; padding: 0; border: 0; box-shadow: none; background: transparent; }
+.credit-picker-toggle { display: grid; width: 26px; height: 26px; place-items: center; border: 0; border-radius: 5px; color: var(--muted); background: transparent; cursor: pointer; }
+.credit-picker-toggle:hover { background: var(--hover); }
+.credit-picker-list { position: absolute; z-index: 30; top: calc(100% + 4px); right: 0; left: 0; max-height: 240px; overflow-y: auto; margin: 0; padding: 4px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); box-shadow: 0 12px 30px rgb(0 0 0 / 14%); list-style: none; }
+.credit-picker-option { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 6px; color: var(--ink-soft); font-size: 13px; cursor: pointer; }
+.credit-picker-option.active { background: var(--hover); }
+.credit-picker-option.selected { color: var(--green-text); font-weight: 700; }
+.credit-picker-check { display: inline-grid; width: 14px; place-items: center; }
+.credit-picker-empty { padding: 8px 9px; color: var(--faint); font-size: 12px; }
 .checkbox-option { display: inline-flex; align-items: center; gap: 7px; color: var(--ink-soft); font-size: 13px; }
 .checkbox-option input { width: 15px; height: 15px; accent-color: var(--green-800); }
 .photo-control { display: flex; align-items: center; gap: 14px; }

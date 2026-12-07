@@ -3,6 +3,7 @@ import {
   CONTRACT_TYPES,
   GENDERS,
   MARITAL_STATUSES,
+  mergeCredits,
   SITES,
 } from "@/lib/employees";
 import { safeText, storagePathSchema } from "@/lib/safe-input";
@@ -76,7 +77,11 @@ const employeeFields = z.object({
   rfc: z.string().trim().toUpperCase().regex(/^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/).nullable(),
   marital_status: z.enum(MARITAL_STATUSES).nullable(),
   birth_date: z.iso.date().nullable(),
-  credits: z.array(safeText(80, { min: 1 })).max(20),
+  // Lista abierta: los comunes de México o los que se escriban. Sin repetidos (sin importar mayúsculas ni acentos).
+  credits: z
+    .array(safeText(80, { min: 1 }))
+    .max(20)
+    .transform((list) => mergeCredits(list)),
   email: z.union([z.literal(""), z.email().max(150)]).nullable(),
   phone: z.string().trim().regex(/^[0-9 +()-]{7,20}$/).nullable(),
   residence_state: nullableText(80),
