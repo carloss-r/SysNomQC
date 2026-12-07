@@ -95,9 +95,48 @@ export type EmployeeCatalog = {
   positions: CatalogItem[];
   assignments: CatalogItem[];
   counts: EmployeeGroupCount[];
+  /** Créditos ya capturados en algún expediente (para sugerirlos en el buscador de créditos). */
+  credits: string[];
 };
 
-export const EMPTY_CATALOG: EmployeeCatalog = { areas: [], positions: [], assignments: [], counts: [] };
+export const EMPTY_CATALOG: EmployeeCatalog = { areas: [], positions: [], assignments: [], counts: [], credits: [] };
+
+/** Créditos y descuentos vía nómina más comunes en México: se sugieren siempre en el buscador. */
+export const COMMON_CREDITS = [
+  "Infonavit",
+  "Fonacot",
+  "Pensión alimenticia",
+  "Préstamo de la empresa",
+  "Caja de ahorro",
+  "Fondo de ahorro",
+  "Préstamo de caja de ahorro",
+  "Préstamo personal (convenio de nómina)",
+  "Crédito ISSSTE / Fovissste",
+  "Crédito Coppel",
+  "Crédito Elektra",
+  "Crédito bancario vía nómina",
+  "Préstamo de financiera",
+  "Anticipo de sueldo",
+  "Cuota sindical",
+  "Seguro de vida (descuento)",
+] as const;
+
+/** Clave para comparar créditos sin importar mayúsculas, acentos ni espacios de más. */
+export const creditKey = (value: string) =>
+  value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+
+/** Lista única (por creditKey) y ordenada: los comunes primero, luego los capturados en expedientes. */
+export function mergeCredits(...lists: readonly (readonly string[])[]): string[] {
+  const seen = new Map<string, string>();
+  for (const list of lists) {
+    for (const raw of list) {
+      const value = raw.replace(/\s+/g, " ").trim();
+      const key = creditKey(value);
+      if (key && !seen.has(key)) seen.set(key, value);
+    }
+  }
+  return [...seen.values()];
+}
 
 /** Puestos / asignaciones que corresponden a una sede y área (área null = sede sin áreas). */
 export const catalogFor = (items: CatalogItem[], site: string, areaId: number | null) =>
