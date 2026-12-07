@@ -1,8 +1,9 @@
 "use client";
 
-import { BadgeCheck, CalendarClock, CheckCircle2, Clock, FileCheck2, FileText, FileUp, Lock, PenLine, Receipt, Search, Trash2, X } from "lucide-react";
+import { BadgeCheck, CalendarClock, CheckCircle2, Clock, FileCheck2, FileText, FileUp, Lock, MapPin, PenLine, Receipt, Search, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { describeError, requestApi } from "@/lib/api-client";
+import { SITES } from "@/lib/employees";
 import { plantToday } from "@/lib/fuels";
 import {
   canDeleteInvoice,
@@ -80,6 +81,10 @@ function InvoicesScreen() {
   const [filters, setFilters] = useState<InvoiceFilters>(EMPTY_FILTERS);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  // Sede: una cuenta con sede asignada solo trabaja la suya; las demás eligen la pestaña.
+  const fixedSite = isSuperAdmin ? null : (access?.site ?? null);
+  const [pickedSite, setPickedSite] = useState<string>(SITES[0]);
+  const site = fixedSite ?? pickedSite;
 
   useEffect(() => {
     sessionRef.current = session;
@@ -103,7 +108,27 @@ function InvoicesScreen() {
 
   const today = data?.today ?? plantToday();
   const currentWeek = weekStart(today);
-  const invoices = useMemo(() => data?.invoices ?? [], [data]);
+  const allInvoices = useMemo(() => data?.invoices ?? [], [data]);
+  const invoices = useMemo(() => allInvoices.filter((row) => row.site === site), [allInvoices, site]);
+  // Facturas en proceso por sede (el numerito de cada pestaña).
+  const openBySite = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const row of allInvoices) if (invoiceStep(row) !== "cerrada") counts[row.site] = (counts[row.site] ?? 0) + 1;
+    return counts;
+  }, [allInvoices]);
+
+  // Los avisos de pago enlazan con ?buscar=<folio>: se abre la sede de esa factura.
+  const jumpedRef = useRef(false);
+  useEffect(() => {
+    if (jumpedRef.current || fixedSite || !data || !query.trim()) return;
+    jumpedRef.current = true;
+    const wanted = query.trim().toUpperCase();
+    const target = data.invoices.find((row) => row.folio.toUpperCase() === wanted || row.pdf_folio?.toUpperCase() === wanted);
+    if (target && target.site !== pickedSite) {
+      const timer = window.setTimeout(() => setPickedSite(target.site), 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [data, query, fixedSite, pickedSite]);
 
   const stats = useMemo(() => {
     const open = invoices.filter((row) => invoiceStep(row) !== "cerrada");
@@ -206,8 +231,8 @@ function InvoicesScreen() {
     const weeks = groupSummaries(rows, weekStart);
     return {
       subtitle: SUBTITLE,
-      title: "Relación de facturas",
-      info: [["Búsqueda", understood.length ? understood.join(" · ") : "Todas"], ["Moneda", "MXN · moneda nacional"]],
+      title: `Relación de facturas · ${site}`,
+      info: [["Sede", site], ["Búsqueda", understood.length ? understood.join(" · ") : "Todas"], ["Moneda", "MXN · moneda nacional"]],
       summary: [["Facturas", result.count], ["Total", formatMoney(result.total)], ["Falta complemento", result.missingComplement], ["Cerradas", result.closed]],
       sections: [
         {
@@ -236,7 +261,7 @@ function InvoicesScreen() {
         },
       ],
       generatedBy,
-      fileName: "Facturas",
+      fileName: `Facturas ${site}`,
     };
   }
 
@@ -248,8 +273,25 @@ function InvoicesScreen() {
         eyebrow="Finanzas"
         title="Facturas"
         description="Carga la factura en PDF y síguela paso a paso: firmada, cargada al sistema, contrarecibo y complemento de pago, con el que se cierra. Lo cargado no se modifica y cada paso queda en el historial."
-        actions={canManage ? <button className="button button-gold" onClick={() => setDialog({ type: "upload" })}><FileUp size={17} /> Cargar factura</button> : undefined}
+        actions={canManage ? <button className="button button-gold" onClick={() => setDialog({ type: "upload" })}><FileUp size={17} /> Cargar factura · {site}</button> : undefined}
       >
+        <div className="epp-site-bar">
+          <MapPin size={16} />
+          {fixedSite ? (
+            <span>Facturas de <strong>{fixedSite}</strong></span>
+          ) : (
+            <div className="site-tabs" role="group" aria-label="Sede de las facturas">
+              {SITES.map((item) => (
+                <button key={item} type="button" aria-pressed={site === item} className={`site-tab${site === item ? " active" : ""}`} onClick={() => setPickedSite(item)}>
+                  {item}
+                  {(openBySite[item] ?? 0) > 0 && (
+                    <span className="site-count" title={`${openBySite[item]} factura(s) en proceso`}>{openBySite[item]}</span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <div className="stats-grid">
           <StatCard label="En proceso" count={stats.open} tone="gold" icon={<Clock size={16} />} />
           <StatCard label="Falta contrarecibo" count={stats.missingReceipt} tone={stats.missingReceipt ? "gold" : "green"} icon={<CalendarClock size={16} />} />
@@ -289,7 +331,7 @@ function InvoicesScreen() {
           </div>
           {data && (
             <p className="invoice-understood">
-              {understood.length ? <>Mostrando: <strong>{understood.join(" · ")}</strong> — </> : "Todas las facturas — "}
+              {understood.length ? <>{site} · Mostrando: <strong>{understood.join(" · ")}</strong> — </> : `Todas las facturas de ${site} — `}
               {result.count} factura(s) · {formatMoney(result.total)} · {result.closed} cerrada(s){pending(result) ? ` · ${pending(result)} sin cerrar` : ""}
               {filtering && <> · <button type="button" className="text-button" onClick={() => { setQuery(""); setFilters(EMPTY_FILTERS); }}>Quitar todo</button></>}
             </p>
@@ -308,7 +350,7 @@ function InvoicesScreen() {
         </div>
 
         {!data ? (
-          error ? <p className="epp-empty">No hay datos para mostrar.</p> : <LoadingState label="Cargando facturas…" rows={6} />
+          error ? <p className="epp-empty">No hay datos para mostrar.</p> : <LoadingState label={`Cargando facturas de ${site}…`} rows={6} />
         ) : (
           <div className="table-scroll">
             <table className="employee-table">
@@ -358,8 +400,8 @@ function InvoicesScreen() {
                     <tr>
                       <td colSpan={6} className="epp-empty">
                         {invoices.length
-                          ? <>Ninguna factura coincide con «{query.trim()}». <button type="button" className="text-button" onClick={() => setQuery("")}>Ver todas</button></>
-                          : canManage ? "Aún no hay facturas. Carga la primera con «Cargar factura»." : "Aún no hay facturas."}
+                          ? <>Ninguna factura de {site} coincide con la búsqueda. <button type="button" className="text-button" onClick={() => { setQuery(""); setFilters(EMPTY_FILTERS); }}>Ver todas</button></>
+                          : canManage ? `Aún no hay facturas de ${site}. Carga la primera con «Cargar factura».` : `Aún no hay facturas de ${site}.`}
                       </td>
                     </tr>
                   )}
@@ -371,6 +413,7 @@ function InvoicesScreen() {
 
       {dialog?.type === "upload" && (
         <UploadModal
+          site={site}
           onClose={() => setDialog(null)}
           onUploaded={(invoice, detected) => {
             // Ya quedó registrada; en la revisión se confirma con «Guardar factura» o se descarta.
