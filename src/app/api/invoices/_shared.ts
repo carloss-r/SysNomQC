@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { reportServerIncident } from "@/lib/incidents";
+import { SITES } from "@/lib/employees";
 import { type Invoice } from "@/lib/invoices";
 import { InvalidPdfError, pdfToText } from "./_extract";
 
@@ -10,14 +11,14 @@ export const MAX_INVOICE_BYTES = 10 * 1024 * 1024;
 
 /** Columnas de la lista (sin los textos completos, que solo se piden al abrir una factura). */
 export const LIST_COLUMNS =
-  "id,folio,pdf_folio,file_path,file_name,file_size,invoice_date,due_date,uuid,subtotal,tax,total,currency,status,incident_description,stage,signed_at,signed_by_name,loaded_at,loaded_by_name,receipt_path,receipt_name,payment_date,receipt_at,receipt_by_name,receipt_folio,receipt_uuid,payment_date_from_pdf,complement_path,complement_name,complement_at,complement_by_name,complement_verified,text_pages,has_text,created_at,created_by_name,updated_at,updated_by_name";
+  "id,site,folio,pdf_folio,file_path,file_name,file_size,invoice_date,due_date,uuid,subtotal,tax,total,currency,status,incident_description,stage,signed_at,signed_by_name,loaded_at,loaded_by_name,receipt_path,receipt_name,payment_date,receipt_at,receipt_by_name,receipt_folio,receipt_uuid,payment_date_from_pdf,complement_path,complement_name,complement_at,complement_by_name,complement_verified,text_pages,has_text,created_at,created_by_name,updated_at,updated_by_name";
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.");
 // PDF ya subido por el navegador al bucket privado: factura (uuid.pdf), contrarecibo (cr-uuid.pdf) o complemento (cp-uuid.pdf).
 const filePath = (prefix: string) => z.string().regex(new RegExp(`^${prefix}[\\w-]+\\.pdf$`));
 const fileName = z.string().trim().min(1).max(200);
 
-export const uploadSchema = z.object({ file_path: filePath(""), file_name: fileName }).strict();
+export const uploadSchema = z.object({ file_path: filePath(""), file_name: fileName, site: z.enum(SITES) }).strict();
 
 /** Pasos del flujo. Ningún dato de la factura se modifica: solo se avanza. */
 export const patchSchema = z.discriminatedUnion("action", [
@@ -93,7 +94,7 @@ export function invoiceDatabaseError(error: { code?: string; message: string }, 
   if (error.code === "42501") return NextResponse.json({ error: "Tu rol no tiene permiso para realizar esta acción." }, { status: 403 });
   if (["42P01", "PGRST205", "42703", "PGRST204"].includes(error.code ?? "")) {
     return NextResponse.json(
-      { error: "Faltan migraciones de facturas en Supabase (hasta 202611300001_facturas_folio_y_contrarecibo.sql)." },
+      { error: "Faltan migraciones de facturas en Supabase (hasta 202612070001_facturas_por_sede.sql)." },
       { status: 503 },
     );
   }

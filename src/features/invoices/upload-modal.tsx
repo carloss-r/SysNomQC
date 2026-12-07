@@ -11,7 +11,7 @@ import { BusyLabel } from "@/shared/ui/loading";
 export type Detected = { invoice_date: boolean; total: boolean; uuid: boolean; folio?: boolean };
 
 /** Carga de una factura: sube el PDF, el servidor lo digitaliza y la registra como enviada; su folio es el número de la factura. */
-export function UploadModal({ onClose, onUploaded }: { onClose: () => void; onUploaded: (invoice: Invoice, detected: Detected) => void }) {
+export function UploadModal({ site, onClose, onUploaded }: { site: string; onClose: () => void; onUploaded: (invoice: Invoice, detected: Detected) => void }) {
   const { session } = useAuth();
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
@@ -40,7 +40,7 @@ export function UploadModal({ onClose, onUploaded }: { onClose: () => void; onUp
       setStep("scan");
       const result = await requestApi<{ invoice: Invoice; detected: Detected }>(session, "/api/invoices", {
         method: "POST",
-        body: JSON.stringify({ file_path: path, file_name: file.name.slice(0, 200) }),
+        body: JSON.stringify({ file_path: path, file_name: file.name.slice(0, 200), site }),
       });
       onUploaded(result.invoice, result.detected);
     } catch (err) {
@@ -55,10 +55,11 @@ export function UploadModal({ onClose, onUploaded }: { onClose: () => void; onUp
         <div className="modal-header">
           <div className="modal-heading-icon"><FileUp size={19} /></div>
           <div>
-            <h2 id="invoice-upload-title">Cargar factura</h2>
+            <h2 id="invoice-upload-title">Cargar factura · {site}</h2>
             <p>
               Sube el PDF: se digitaliza su texto, se detectan fecha, UUID, subtotal, IVA y total (moneda nacional) y queda como <strong>enviada</strong> con su <strong>número de factura</strong> como folio (con él se busca). Sin número de factura o sin folio fiscal se rechaza.
-              <br /><strong>Lo que se cargue ya no se puede modificar.</strong> Si te equivocas de archivo, elimínala antes de firmarla y vuelve a cargarla.
+              <br />Queda registrada en la sede <strong>{site}</strong>.
+              <br /><strong>Lo que se cargue (incluida la sede) ya no se puede modificar.</strong> Si te equivocas de archivo, elimínala antes de firmarla y vuelve a cargarla.
             </p>
           </div>
           <button className="icon-button close-modal" onClick={onClose} disabled={busy} aria-label="Cerrar"><X size={20} /></button>

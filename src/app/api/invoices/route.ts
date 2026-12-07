@@ -53,8 +53,8 @@ export async function POST(request: NextRequest) {
     if (error instanceof BadJsonError) return NextResponse.json({ error: error.message }, { status: 400 });
     throw error;
   }
-  if (!input.success) return NextResponse.json({ error: "Archivo no válido." }, { status: 400 });
-  const { file_path, file_name } = input.data;
+  if (!input.success) return NextResponse.json({ error: "Archivo o sede no válidos." }, { status: 400 });
+  const { file_path, file_name, site } = input.data;
 
   try {
     const pdf = await readUploadedPdf(client, file_path);
@@ -98,6 +98,7 @@ export async function POST(request: NextRequest) {
     const { data, error } = await client
       .from("invoices")
       .insert({
+        site,
         file_path,
         file_name,
         file_size: pdf.bytes,
@@ -123,7 +124,7 @@ export async function POST(request: NextRequest) {
       return invoiceDatabaseError(error, "registrar");
     }
     const invoice = toInvoice(data as unknown as Record<string, unknown>);
-    await recordAudit(request, access, "invoices.create", invoice.id, { folio: invoice.folio, pages: pdf.pages, has_text: invoice.has_text });
+    await recordAudit(request, access, "invoices.create", invoice.id, { folio: invoice.folio, site: invoice.site, pages: pdf.pages, has_text: invoice.has_text });
     return NextResponse.json(
       {
         invoice,

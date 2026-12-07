@@ -30,6 +30,8 @@ export const nextInvoiceStage = (stage: InvoiceStage): InvoiceStage | null =>
 
 export type Invoice = {
   id: number;
+  /** Sede de la factura (Campeche, Lagunas, Cruz Azul o El Carmen). No cambia después de cargarla. */
+  site: string;
   /** Folio = número de la factura que trae su PDF (p. ej. 5356). Único; con él se busca. FAC-00001 solo en facturas antiguas sin número. */
   folio: string;
   /** Número de factura tal como se leyó del PDF. */

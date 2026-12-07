@@ -180,6 +180,7 @@ export function InvoiceModal({
                 )}
                 <CheckList items={invoiceDataItems(invoice)} />
                 <div className="invoice-values">
+                  <Value label="Sede">{invoice.site}</Value>
                   <Value label="Folio (número de factura)">{invoice.folio}</Value>
                   <Value label="Fecha de la factura">{formatDay(invoice.invoice_date)}</Value>
                   <Value label="Vencimiento (PDF)">{invoice.due_date ? formatDay(invoice.due_date) : null}</Value>
