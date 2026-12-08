@@ -1,16 +1,20 @@
 "use client";
 
-import { ArrowRight, CalendarPlus, FlaskConical, Fuel, Plus, Truck } from "lucide-react";
+import { ArrowRight, CalendarPlus, FlaskConical, Lock, PackageCheck, Plus, Truck } from "lucide-react";
+import { describeError, requestApi } from "@/lib/api-client";
+import { useAuth } from "@/features/auth/auth-provider";
+import { useDialog } from "@/shared/ui/dialog-provider";
+import { useNotify } from "@/shared/ui/notice-provider";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { fmt, LEVEL_LABELS, productUsable, supplierApproved, type SemaphoreLevel } from "@/lib/fuels";
-import { CommercialTab } from "@/features/fuels/commercial-tab";
-import { EcologyTab } from "@/features/fuels/ecology-tab";
+import { fmt, money, plantDayOf, productUsable, SCHEME_LABELS, supplierApproved, ticketFolio, VALIDATION_LABELS, type FuelReception, type SemaphoreLevel } from "@/lib/fuels";
+import { addDays } from "@/features/fuels/format";
 import { HistoryTab } from "@/features/fuels/history-tab";
+import { ReceptionTab } from "@/features/fuels/reception-tab";
 import { ScaleTab } from "@/features/fuels/scale-tab";
 import { ScheduleTab } from "@/features/fuels/schedule-tab";
-import { SemaphoreCard } from "@/features/fuels/semaphore";
+import { UnitsPanel } from "@/features/fuels/units-panel";
 import { SuppliersTab } from "@/features/fuels/suppliers-tab";
 import { StandardsPanel, ValidationTab } from "@/features/fuels/validation-tab";
 import { LoadingState } from "@/shared/ui/loading";
@@ -81,11 +85,6 @@ function Stats({ items }: { items: Stat[] }) {
   );
 }
 
-function Denied() {
-  return <div className="error-banner" role="alert">Tu rol no tiene permiso para ver esta pantalla.</div>;
-}
-
-const pctText = (pct: number | null) => (pct === null ? "—" : `${fmt(pct, 1)} %`);
 
 // ---------------------------------------------------------------------------
 // Pantallas
@@ -145,84 +144,203 @@ export function ValidationScreen() {
 }
 
 export function ScheduleScreen() {
-  const { today, schedule, suppliers, products, perms, open, reload, stats, summary } = useFuels();
-  const upcoming = schedule.filter((row) => row.status === "programado" && row.scheduled_on >= today);
+  const { today, schedule, suppliers, products, perms, open, reload, stats, printFolio } = useFuels();
+  const upcoming = schedule.filter((row) => row.status === "programado" && row.scheduled_on > today);
+  const late = schedule.filter((row) => row.status === "programado" && row.scheduled_on < today && row.scheduled_on >= addDays(today, -7)).length;
   const ready = suppliers.filter((item) => supplierApproved(item, today) && item.products.some(productUsable)).length;
   return (
     <Screen
       title="Programación"
-      description="Agenda de recepciones con proveedores aprobados y residuos validados. La agenda bloquea cualquier carga que lleve el mes al 30 %."
+      description="Agenda con proveedores aprobados y materiales validados. Cada carga lleva un folio PRG que se puede descargar en PDF; si cambia la fecha, se reprograma con su motivo."
       actions={perms.schedule && <button className="button button-gold" onClick={() => open({ type: "schedule" })}><CalendarPlus size={17} /> Programar recepción</button>}
       stats={
         <Stats
           items={[
-            { label: "Hoy", value: stats.agenda, detail: stats.agenda === 1 ? "unidad por llegar" : "unidades por llegar" },
+            { label: "Hoy", value: stats.agenda, detail: stats.agenda === 1 ? "unidad por llegar" : "unidades por llegar", href: stats.arrivals ? `${SCA_BASE}/recepcion` : undefined },
+            { label: "Atrasadas", value: late, detail: late ? "aún se pueden recibir" : "sin atrasos", tone: late ? "amarillo" : "neutral" },
             { label: "Próximas", value: upcoming.length, detail: `${fmt(upcoming.reduce((sum, row) => sum + row.estimated_tons, 0), 1)} t estimadas` },
-            { label: "Proyección del mes", value: pctText(summary.projected_pct), detail: LEVEL_LABELS[summary.projected_level], tone: summary.projected_level },
             { label: "Listos para programar", value: ready, detail: ready === 1 ? "proveedor con residuo validado" : "proveedores con residuo validado" },
           ]}
         />
       }
     >
       <section className="sca-panel">
-        <ScheduleTab today={today} schedule={schedule} suppliers={suppliers} products={products} canEdit={perms.schedule} onChanged={reload} />
+        <ScheduleTab
+          today={today}
+          schedule={schedule}
+          suppliers={suppliers}
+          products={products}
+          canEdit={perms.schedule}
+          onChanged={reload}
+          onReschedule={(row) => open({ type: "reschedule", schedule: row })}
+          onFolio={(row) => void printFolio(row)}
+        />
+      </section>
+    </Screen>
+  );
+}
+
+export function ReceptionScreen() {
+  const { today, schedule, receptions, suppliers, products, perms, open, stats } = useFuels();
+  return (
+    <Screen
+      title="Recepción"
+      description="Llega la unidad: búscala por folio, proveedor o material y registra placas y chofer. El manifiesto se revisa en físico. Si no llega, reprográmala."
+      actions={perms.scale && <button className="button button-gold" onClick={() => open({ type: "entry" })}><Truck size={17} /> Registrar llegada</button>}
+      stats={
+        <Stats
+          items={[
+            { label: "Por recibir", value: stats.arrivals, detail: stats.arrivals === 1 ? "carga de hoy o atrasada" : "cargas de hoy o atrasadas", tone: stats.arrivals ? "amarillo" : "neutral" },
+            { label: "Llegadas hoy", value: stats.entriesToday, detail: stats.entriesToday === 1 ? "unidad" : "unidades" },
+            {
+              label: "Por validar",
+              value: stats.toValidate,
+              detail: stats.toValidate ? "Ir a Validación de carga" : "sin pendientes",
+              tone: stats.toValidate ? "amarillo" : "neutral",
+              href: stats.toValidate ? `${SCA_BASE}/validacion-carga` : undefined,
+            },
+          ]}
+        />
+      }
+    >
+      <section className="sca-panel">
+        <ReceptionTab
+          today={today}
+          schedule={schedule}
+          receptions={receptions}
+          suppliers={suppliers}
+          products={products}
+          canOperate={perms.scale}
+          canSchedule={perms.schedule}
+          onReceive={(row) => open({ type: "entry", scheduleId: row.id })}
+          onReschedule={(row) => open({ type: "reschedule", schedule: row })}
+        />
+      </section>
+    </Screen>
+  );
+}
+
+export function LoadValidationScreen() {
+  const { today, receptions, perms, open, reload, stats } = useFuels();
+  const waiting = receptions.filter((row) => row.status === "en_planta");
+  const rejectedToday = receptions.filter((row) => row.status === "rechazado" && row.tare_at && plantDayOf(row.tare_at) === today).length;
+  return (
+    <Screen
+      title="Validación de carga"
+      description="Antes de descargar se analiza la carga (azufre, cloro, poder calorífico y humedad) y se decide el tipo de valor: se cobra, se paga o valor cero. Si sale fuera de estándar solo puede pasar como valor cero; si el proveedor no acepta, se rechaza con su motivo."
+      stats={
+        <Stats
+          items={[
+            { label: "Por validar", value: stats.toValidate, detail: stats.toValidate === 1 ? "unidad en planta" : "unidades en planta", tone: stats.toValidate ? "amarillo" : "neutral" },
+            {
+              label: "Validadas por descargar",
+              value: stats.toDischarge,
+              detail: stats.toDischarge ? "Ir a Descarga" : "sin pendientes",
+              href: stats.toDischarge ? `${SCA_BASE}/descarga` : undefined,
+            },
+            { label: "Rechazadas hoy", value: rejectedToday, detail: rejectedToday === 1 ? "carga" : "cargas", tone: rejectedToday ? "rojo" : "neutral" },
+          ]}
+        />
+      }
+    >
+      <section className="sca-panel">
+        <UnitsPanel
+          title="Por validar"
+          units={waiting}
+          today={today}
+          canOperate={perms.scale || perms.validation}
+          empty="No hay cargas por validar. Las llegadas se registran en Recepción."
+          actionLabel="Validar carga"
+          actionIcon={FlaskConical}
+          onAction={(reception) => open({ type: "validate", reception })}
+          onChanged={reload}
+        />
+      </section>
+    </Screen>
+  );
+}
+
+export function DischargeScreen() {
+  const { today, receptions, perms, reload, stats } = useFuels();
+  const { session } = useAuth();
+  const notify = useNotify();
+  const systemDialog = useDialog();
+  const waiting = receptions.filter((row) => row.status === "validado");
+  const dischargedToday = receptions.filter((row) => row.discharged_at && plantDayOf(row.discharged_at) === today && row.status !== "cancelado").length;
+
+  async function discharge(row: FuelReception) {
+    if (!session || !row.scheme) return;
+    const ok = await systemDialog.confirm({
+      title: `¿Ya se descargó ${row.plates}?`,
+      message: `${row.generator_name} · ${row.product_name} · ${ticketFolio(row.id)}. Carga validada en ${VALIDATION_LABELS[row.load_level ?? "verde"].toLowerCase()} · ${SCHEME_LABELS[row.scheme]}${row.rate_per_ton ? ` ${money(row.rate_per_ton)}/t` : ""}. Al confirmar pasa a Báscula.`,
+      confirmLabel: "Confirmar descarga",
+    });
+    if (!ok) return;
+    try {
+      await requestApi(session, `/api/fuels/receptions/${row.id}`, { method: "PATCH", body: JSON.stringify({ action: "discharge" }) });
+      notify("success", `Descargada · ${row.plates}`, "Captura el ticket de báscula (total y tara).");
+      await reload();
+    } catch (err) {
+      notify("error", "No se pudo confirmar la descarga", describeError(err, "Inténtalo de nuevo."));
+    }
+  }
+
+  return (
+    <Screen
+      title="Descarga"
+      description="Cargas que ya pasaron la validación con su tipo de valor. Aquí solo se confirma que la unidad se descargó; después pasa a Báscula."
+      stats={
+        <Stats
+          items={[
+            { label: "Por descargar", value: stats.toDischarge, detail: stats.toDischarge === 1 ? "carga validada" : "cargas validadas", tone: stats.toDischarge ? "amarillo" : "neutral" },
+            { label: "Descargadas hoy", value: dischargedToday, detail: dischargedToday === 1 ? "unidad" : "unidades" },
+            {
+              label: "Esperan báscula",
+              value: stats.toWeigh,
+              detail: stats.toWeigh ? "Ir a Báscula" : "sin pendientes",
+              href: stats.toWeigh ? `${SCA_BASE}/bascula` : undefined,
+            },
+          ]}
+        />
+      }
+    >
+      <section className="sca-panel">
+        <UnitsPanel
+          title="Validadas · por descargar"
+          units={waiting}
+          today={today}
+          canOperate={perms.scale}
+          empty="No hay cargas validadas por descargar. Primero se validan en Validación de carga."
+          actionLabel="Confirmar descarga"
+          actionIcon={PackageCheck}
+          onAction={(reception) => void discharge(reception)}
+          onChanged={reload}
+        />
       </section>
     </Screen>
   );
 }
 
 export function ScaleScreen() {
-  const { today, receptions, perms, open, reload, stats, summary } = useFuels();
+  const { today, receptions, perms, open, reload, stats } = useFuels();
   const closedToday = receptions.filter((row) => row.status === "cerrado" && row.received_on === today).length;
   return (
     <Screen
       title="Báscula"
-      description="Entrada con peso bruto, salida con tara y cierre irreversible del ticket. El neto alimenta el semáforo del mes."
-      actions={perms.scale && <button className="button button-gold" onClick={() => open({ type: "entry" })}><Truck size={17} /> Capturar entrada</button>}
+      description="Con el ticket de báscula: busca la unidad por placa y captura TOTAL (camión cargado) y TARA (camión vacío). El NETO = total − tara es lo que ingresó a planta."
+      actions={perms.scale && <button className="button button-gold" onClick={() => open({ type: "exit", reception: null })} disabled={!stats.toWeigh}><Lock size={17} /> Capturar ticket</button>}
       stats={
         <Stats
           items={[
-            { label: "En planta", value: stats.inPlant, detail: stats.inPlant ? "esperan tara" : "sin unidades", tone: stats.inPlant ? "amarillo" : "neutral" },
+            { label: "Esperan báscula", value: stats.toWeigh, detail: stats.toWeigh ? "descargadas" : "sin unidades", tone: stats.toWeigh ? "amarillo" : "neutral" },
             { label: "Cerrados hoy", value: closedToday, detail: closedToday === 1 ? "ticket" : "tickets" },
             { label: "Recibido hoy", value: `${fmt(stats.todayTons, 2)} t`, detail: "peso neto" },
-            { label: "Sustitución del mes", value: pctText(summary.pct), detail: LEVEL_LABELS[summary.level], tone: summary.level },
           ]}
         />
       }
     >
       <section className="sca-panel">
         <ScaleTab today={today} receptions={receptions} canOperate={perms.scale} canLab={perms.scale || perms.suppliers} onExit={(reception) => open({ type: "exit", reception })} onChanged={reload} />
-      </section>
-    </Screen>
-  );
-}
-
-export function CommercialScreen() {
-  const { today, suppliers, receptions, perms, reload } = useFuels();
-  return (
-    <Screen title="Comercial" description="Esquema (cobro, pago o valor 0) y tarifa por residuo. El subtotal se congela al cerrar cada ticket.">
-      {perms.commercial ? (
-        <section className="sca-panel">
-          <CommercialTab today={today} suppliers={suppliers} receptions={receptions} onChanged={reload} />
-        </section>
-      ) : (
-        <Denied />
-      )}
-    </Screen>
-  );
-}
-
-export function EcologyScreen() {
-  const { today, receptions, schedule, products, coke, summary, perms, open } = useFuels();
-  return (
-    <Screen
-      title="Ecología"
-      description="Memoria de cálculo de la sustitución térmica del horno frente al coque de petróleo y reportes para SEMARNAT."
-      actions={perms.ecology && <button className="button button-gold" onClick={() => open({ type: "coke" })}><Fuel size={17} /> Consumo de coque</button>}
-    >
-      <SemaphoreCard summary={summary} onCaptureCoke={perms.ecology ? () => open({ type: "coke", month: today.slice(0, 7) }) : undefined} />
-      <section className="sca-panel">
-        <EcologyTab today={today} receptions={receptions} schedule={schedule} products={products} coke={coke} canEdit={perms.ecology} onCoke={(month) => open({ type: "coke", month })} />
       </section>
     </Screen>
   );

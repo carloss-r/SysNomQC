@@ -5,14 +5,14 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { describeError, requestApi } from "@/lib/api-client";
 import {
   chlorineState,
-  computeMonth,
   fmt,
   netTons,
   permitState,
+  plantDayOf,
   plantToday,
   supplierApproved,
+  ticketFolio,
   type FuelCoke,
-  type FuelMonthSummary,
   type FuelProduct,
   type FuelReception,
   type FuelSchedule,
@@ -23,11 +23,12 @@ import {
 import { DATA_CHANGED_EVENT } from "@/lib/notifications";
 import { useAuth } from "@/features/auth/auth-provider";
 import { downloadCertificatePdf } from "@/features/fuels/certificate-pdf";
-import { CokeModal } from "@/features/fuels/ecology-tab";
-import { EntryModal, ExitModal } from "@/features/fuels/scale-modals";
-import { ScheduleModal } from "@/features/fuels/schedule-modal";
+import { EntryModal, ExitModal, LoadValidationModal } from "@/features/fuels/scale-modals";
+import { downloadScheduleFolioPdf } from "@/features/fuels/schedule-folio-pdf";
+import { FolioDialog, RescheduleModal, ScheduleModal } from "@/features/fuels/schedule-modal";
 import { SupplierModal } from "@/features/fuels/supplier-modal";
 import { StandardsModal, ValidationModal } from "@/features/fuels/validation-tab";
+import { addDays } from "@/features/fuels/format";
 import { useNotify } from "@/shared/ui/notice-provider";
 
 // Datos del sistema SCA (combustibles alternos): una sola carga compartida por todas las pantallas
@@ -46,10 +47,15 @@ type Data = {
 export type FuelsDialog =
   | { type: "supplier"; supplier: FuelSupplier | null }
   | { type: "schedule" }
-  | { type: "entry" }
-  | { type: "exit"; reception: FuelReception }
+  /** Folio recién generado (o consultado) de una programación. */
+  | { type: "folio"; scheduleId: number }
+  | { type: "reschedule"; schedule: FuelSchedule }
+  | { type: "validate"; reception: FuelReception }
+  /** scheduleId: la recepción de la agenda ya elegida (si no, la ventana empieza buscándola). */
+  | { type: "entry"; scheduleId?: number }
+  /** reception null: la ventana empieza pidiendo la placa. */
+  | { type: "exit"; reception: FuelReception | null }
   | { type: "closed"; reception: FuelReception }
-  | { type: "coke"; month?: string }
   /** product null: la ventana empieza eligiendo proveedor y material. */
   | { type: "validation"; product: FuelProduct | null }
   | { type: "standards" }
@@ -67,11 +73,31 @@ type FuelsContextValue = {
   standards: FuelStandard[];
   validations: FuelValidation[];
   products: Map<number, FuelProduct>;
-  summary: FuelMonthSummary;
-  stats: { approved: number; expiring: number; inPlant: number; todayTons: number; agenda: number; unvalidated: number };
+  stats: {
+    approved: number;
+    expiring: number;
+    /** Unidades en planta: por validar + por descargar + esperando báscula. */
+    inPlant: number;
+    /** Llegaron y esperan la validación de la carga. */
+    toValidate: number;
+    /** Carga validada (con tipo de valor), esperan descargarse. */
+    toDischarge: number;
+    /** Descargadas, esperan el ticket de báscula. */
+    toWeigh: number;
+    todayTons: number;
+    /** Programadas para hoy que siguen sin llegar. */
+    agenda: number;
+    /** Por recibir en Recepción: hoy más las atrasadas (hasta 7 días). */
+    arrivals: number;
+    /** Entradas registradas hoy. */
+    entriesToday: number;
+    unvalidated: number;
+  };
   perms: { suppliers: boolean; validation: boolean; schedule: boolean; scale: boolean; commercial: boolean; ecology: boolean };
   open: (dialog: FuelsDialog) => void;
   printCertificate: (reception: FuelReception) => Promise<void>;
+  /** PDF solo con el folio de una programación. */
+  printFolio: (row: FuelSchedule) => Promise<void>;
 };
 
 const FuelsContext = createContext<FuelsContextValue | null>(null);
@@ -120,14 +146,18 @@ export function FuelsDataProvider({ children }: { children: ReactNode }) {
   const standards = useMemo(() => data?.standards ?? [], [data]);
   const validations = useMemo(() => data?.validations ?? [], [data]);
   const products = useMemo(() => new Map<number, FuelProduct>(suppliers.flatMap((item) => item.products.map((product) => [product.id, product] as const))), [suppliers]);
-  const summary = useMemo(() => computeMonth(today.slice(0, 7), receptions, schedule, products, coke), [today, receptions, schedule, products, coke]);
   const stats = useMemo(
     () => ({
       approved: suppliers.filter((item) => supplierApproved(item, today)).length,
       expiring: suppliers.filter((item) => item.status === "aprobado" && permitState(item.permit_valid_until, today).state !== "vigente").length,
-      inPlant: receptions.filter((row) => row.status === "en_planta").length,
+      inPlant: receptions.filter((row) => row.status === "en_planta" || row.status === "validado" || row.status === "descargado").length,
+      toValidate: receptions.filter((row) => row.status === "en_planta").length,
+      toDischarge: receptions.filter((row) => row.status === "validado").length,
+      toWeigh: receptions.filter((row) => row.status === "descargado").length,
       todayTons: receptions.filter((row) => row.status === "cerrado" && row.received_on === today).reduce((sum, row) => sum + netTons(row), 0),
       agenda: schedule.filter((row) => row.scheduled_on === today && row.status === "programado").length,
+      arrivals: schedule.filter((row) => row.status === "programado" && row.scheduled_on <= today && row.scheduled_on >= addDays(today, -7)).length,
+      entriesToday: receptions.filter((row) => row.status !== "cancelado" && plantDayOf(row.gross_at) === today).length,
       unvalidated: suppliers.reduce((sum, item) => sum + item.products.filter((product) => product.active && product.validation_level === "pendiente").length, 0),
     }),
     [suppliers, receptions, schedule, today],
@@ -156,10 +186,25 @@ export function FuelsDataProvider({ children }: { children: ReactNode }) {
     [receptions, today, access, notify],
   );
 
-  const value = useMemo<FuelsContextValue>(
-    () => ({ loaded: data !== null, error, reload, today, suppliers, schedule, receptions, coke, standards, validations, products, summary, stats, perms, open: setDialog, printCertificate }),
-    [data, error, reload, today, suppliers, schedule, receptions, coke, standards, validations, products, summary, stats, perms, printCertificate],
+  const supplierName = useCallback((id: number) => suppliers.find((item) => item.id === id)?.business_name ?? "Proveedor", [suppliers]);
+  const productName = useCallback((id: number) => products.get(id)?.name ?? "Material", [products]);
+  const printFolio = useCallback(
+    async (row: FuelSchedule) => {
+      try {
+        await downloadScheduleFolioPdf(row, supplierName(row.supplier_id), productName(row.product_id), access?.full_name || access?.email || "SysNomQC");
+      } catch (err) {
+        console.error("No se pudo generar el folio:", err);
+        notify("error", "No se pudo generar el PDF del folio", "Inténtalo de nuevo.");
+      }
+    },
+    [supplierName, productName, access, notify],
   );
+
+  const value = useMemo<FuelsContextValue>(
+    () => ({ loaded: data !== null, error, reload, today, suppliers, schedule, receptions, coke, standards, validations, products, stats, perms, open: setDialog, printCertificate, printFolio }),
+    [data, error, reload, today, suppliers, schedule, receptions, coke, standards, validations, products, stats, perms, printCertificate, printFolio],
+  );
+  const folioRow = dialog?.type === "folio" ? schedule.find((row) => row.id === dialog.scheduleId) : undefined;
 
   const close = () => setDialog(null);
 
@@ -168,9 +213,50 @@ export function FuelsDataProvider({ children }: { children: ReactNode }) {
       {children}
       {dialog?.type === "supplier" && <SupplierModal supplier={dialog.supplier} onClose={close} onSaved={reload} />}
       {dialog?.type === "schedule" && (
-        <ScheduleModal today={today} suppliers={suppliers} schedule={schedule} receptions={receptions} coke={coke} products={products} onClose={close} onSaved={reload} />
+        <ScheduleModal
+          today={today}
+          suppliers={suppliers}
+          onClose={close}
+          onScheduled={async (id) => {
+            await reload();
+            setDialog({ type: "folio", scheduleId: id });
+          }}
+        />
       )}
-      {dialog?.type === "entry" && <EntryModal today={today} schedule={schedule} suppliers={suppliers} products={products} onClose={close} onSaved={reload} />}
+      {dialog?.type === "folio" && folioRow && (
+        <FolioDialog
+          row={folioRow}
+          supplierName={supplierName(folioRow.supplier_id)}
+          productName={productName(folioRow.product_id)}
+          onDownload={() => void printFolio(folioRow)}
+          onClose={close}
+        />
+      )}
+      {dialog?.type === "reschedule" && (
+        <RescheduleModal
+          row={dialog.schedule}
+          today={today}
+          supplierName={supplierName(dialog.schedule.supplier_id)}
+          productName={productName(dialog.schedule.product_id)}
+          onClose={close}
+          onSaved={reload}
+        />
+      )}
+      {dialog?.type === "validate" && (
+        <LoadValidationModal reception={dialog.reception} product={products.get(dialog.reception.product_id)} standards={standards} onClose={close} onSaved={reload} />
+      )}
+      {dialog?.type === "entry" && (
+        <EntryModal
+          today={today}
+          schedule={schedule}
+          receptions={receptions}
+          suppliers={suppliers}
+          products={products}
+          initialScheduleId={dialog.scheduleId}
+          onClose={close}
+          onSaved={reload}
+        />
+      )}
       {dialog?.type === "exit" && (
         <ExitModal
           reception={dialog.reception}
@@ -186,9 +272,9 @@ export function FuelsDataProvider({ children }: { children: ReactNode }) {
       {dialog?.type === "closed" && (
         <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
           <section className="modal fuel-modal-small fuel-closed" role="dialog" aria-modal="true" aria-labelledby="sca-closed-title">
-            <h2 id="sca-closed-title">Ticket {dialog.reception.id} cerrado</h2>
+            <h2 id="sca-closed-title">{ticketFolio(dialog.reception.id)} cerrado</h2>
             <p>
-              {dialog.reception.generator_name} · manifiesto {dialog.reception.manifest_folio}<br />
+              {dialog.reception.plates} · {dialog.reception.generator_name} · {dialog.reception.product_name}<br />
               Neto <strong>{fmt(dialog.reception.net_kg, 0)} kg</strong> ({fmt(netTons(dialog.reception), 3)} t)
             </p>
             <div className="modal-actions">
@@ -211,7 +297,6 @@ export function FuelsDataProvider({ children }: { children: ReactNode }) {
         />
       )}
       {dialog?.type === "standards" && <StandardsModal standards={standards} onClose={close} onSaved={reload} />}
-      {dialog?.type === "coke" && <CokeModal today={today} coke={coke} presetMonth={dialog.month} onClose={close} onSaved={reload} />}
     </FuelsContext.Provider>
   );
 }

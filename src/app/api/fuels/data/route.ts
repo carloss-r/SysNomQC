@@ -8,7 +8,7 @@ import { fuelDatabaseError, readAll } from "../_shared";
 const NUMERIC = {
   product: ["calorific_value", "chlorine_pct", "water_pct", "sulfur_pct", "rate_per_ton"],
   schedule: ["estimated_tons"],
-  reception: ["calorific_value", "gross_kg", "tare_kg", "net_kg", "chlorine_pct", "rate_per_ton", "subtotal", "month_pct_after"],
+  reception: ["calorific_value", "gross_kg", "tare_kg", "net_kg", "chlorine_pct", "rate_per_ton", "subtotal", "month_pct_after", "load_sulfur_pct", "load_calorific", "load_water_pct"],
   coke: ["coke_tons"],
   standard: ["green_limit", "red_limit"],
   validation: ["sulfur_pct", "chlorine_pct", "calorific_value", "water_pct"],
@@ -46,7 +46,7 @@ export async function GET(request: NextRequest) {
         client
           .from("fuel_receptions")
           .select("*")
-          .or(`received_on.gte.${from},status.eq.en_planta,and(status.eq.cancelado,created_at.gte.${from})`)
+          .or(`received_on.gte.${from},status.in.(en_planta,validado,descargado),and(status.in.(cancelado,rechazado),created_at.gte.${from})`)
           .order("id", { ascending: false })
           .range(a, b),
       ),

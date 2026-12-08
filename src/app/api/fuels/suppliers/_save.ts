@@ -15,8 +15,8 @@ export async function saveSupplier(request: NextRequest, id: number | null) {
       return NextResponse.json({ error: rfc ? "El RFC no es válido." : "Revisa los datos del proveedor." }, { status: 400 });
     }
     const { products, ...supplier } = input.data;
-    const names = new Set(products.map((product) => product.name.toUpperCase()));
-    if (names.size !== products.length) return NextResponse.json({ error: "Hay residuos repetidos en la lista." }, { status: 400 });
+    const materials = new Set(products.map((product) => product.material));
+    if (materials.size !== products.length) return NextResponse.json({ error: "Hay materiales repetidos en la lista." }, { status: 400 });
 
     const { data, error } = await auth.client.rpc("fuel_save_supplier", {
       p_id: id,

@@ -14,7 +14,6 @@ import {
   type EmployeeCheckRow,
   type EppStockRow,
   type FuelPermitRow,
-  type FuelSemaphoreRow,
   type InvoicePaymentRow,
   type NotificationSourceStatus,
   type NotificationsResponse,
@@ -160,33 +159,23 @@ export async function GET(request: NextRequest) {
     }
   };
 
-  // Combustibles alternos: semáforo para quien programa, opera la báscula o es de Ecología;
-  // permisos SEMARNAT por vencer para quien homologa proveedores o programa.
+  // Combustibles alternos: permisos SEMARNAT por vencer para quien homologa proveedores o programa.
+  // El semáforo de sustitución térmica (Ecología) queda fuera por ahora.
   const readFuels = async (): Promise<SourceResult> => {
-    const watchesSemaphore = operator("fuels.schedule") || operator("fuels.ecology") || operator("fuels.scale");
     const watchesPermits = operator("fuels.suppliers") || operator("fuels.schedule");
-    if (!operator("fuels.view") || (!watchesSemaphore && !watchesPermits)) return { status: "no_permission", items: [] };
+    if (!operator("fuels.view") || !watchesPermits) return { status: "no_permission", items: [] };
     try {
       const today = plantToday();
-      let semaphore: FuelSemaphoreRow | null = null;
-      if (watchesSemaphore) {
-        const { data, error } = await client.rpc("fuel_month_summary", { p_month: today });
-        if (error) throw error;
-        semaphore = data as FuelSemaphoreRow;
-      }
-      let permits: FuelPermitRow[] = [];
-      if (watchesPermits) {
-        const limit = new Date(Date.parse(`${today}T00:00:00Z`) + PERMIT_WARNING_DAYS * 86_400_000).toISOString().slice(0, 10);
-        const { data, error } = await client
-          .from("fuel_suppliers")
-          .select("id,business_name,permit_valid_until")
-          .eq("status", "aprobado")
-          .lte("permit_valid_until", limit)
-          .limit(500);
-        if (error) throw error;
-        permits = (data as Omit<FuelPermitRow, "days">[]).map((row) => ({ ...row, days: daysBetween(today, row.permit_valid_until) }));
-      }
-      return { status: "ok", items: fuelNotifications(semaphore, permits) };
+      const limit = new Date(Date.parse(`${today}T00:00:00Z`) + PERMIT_WARNING_DAYS * 86_400_000).toISOString().slice(0, 10);
+      const { data, error } = await client
+        .from("fuel_suppliers")
+        .select("id,business_name,permit_valid_until")
+        .eq("status", "aprobado")
+        .lte("permit_valid_until", limit)
+        .limit(500);
+      if (error) throw error;
+      const permits: FuelPermitRow[] = (data as Omit<FuelPermitRow, "days">[]).map((row) => ({ ...row, days: daysBetween(today, row.permit_valid_until) }));
+      return { status: "ok", items: fuelNotifications(null, permits) };
     } catch (error) {
       return failedSource("combustibles alternos", error);
     }

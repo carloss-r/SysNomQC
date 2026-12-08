@@ -190,6 +190,13 @@ h1, h2, h3, p { margin-top: 0; }
 .close-modal { margin-left: auto; color: #dce8df; }
 .close-modal:hover { color: #fff; background: rgb(255 255 255 / 12%); }
 .employee-form { max-height: calc(92vh - 76px); overflow-y: auto; padding: 19px 22px 18px; }
+/* La ventana es una columna: el encabezado queda fijo y el cuerpo ocupa el resto con su propio scroll.
+   Antes el cuerpo calculaba su alto con un encabezado de 76 px; con un encabezado más alto el final
+   (los botones) quedaba cortado y no se podía bajar hasta ellos. */
+.modal:has(> .employee-form, > .fuel-pick-body) { display: flex; flex-direction: column; }
+.modal:has(> .employee-form, > .fuel-pick-body) > * { flex: 0 0 auto; }
+:root .modal:has(> .employee-form, > .fuel-pick-body) > .employee-form,
+:root .modal:has(> .employee-form, > .fuel-pick-body) > .fuel-pick-body { min-height: 0; max-height: none; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; }
 .form-section { margin-bottom: 21px; }
 .form-section h3, .profile-section h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 13px; padding-bottom: 8px; border-bottom: 1px solid var(--line); color: var(--brand-text); font-size: 13px; font-weight: 800; letter-spacing: .035em; text-transform: uppercase; }
 .form-section h3 svg, .profile-section h3 svg { color: var(--gold-dark); }

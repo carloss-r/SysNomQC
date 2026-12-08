@@ -10,10 +10,10 @@ const text = (max: number) => z.string().trim().max(max);
 const optionalText = (max: number) => z.string().trim().max(max).nullable().optional().transform((value) => value || null);
 const percent = z.number().min(0).max(100);
 
-/** Residuo o producto para quema: en el alta solo lleva nombre; el análisis se captura en Validación. */
+/** Material del catálogo estándar que entrega el proveedor; el análisis se captura en Validación. */
 export const productSchema = z.object({
   id: z.number().int().positive().nullable().optional(),
-  name: text(120).min(2),
+  material: z.string().regex(/^[a-z_]{2,40}$/, "Material no válido."),
   description: optionalText(300),
 });
 
@@ -58,32 +58,45 @@ export const commercialSchema = z.object({
 export const scheduleSchema = z.object({
   scheduled_on: day,
   product_id: z.number().int().positive(),
-  carrier: text(120).min(2),
   estimated_tons: z.number().positive().max(80),
   notes: text(300).optional(),
 });
 
-export const cancelSchema = z.object({ action: z.literal("cancel"), reason: text(300).min(3) });
+/** Agenda: cancelar o reprogramar (nueva fecha y motivo). */
+export const scheduleActionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("cancel"), reason: text(300).min(3) }),
+  z.object({ action: z.literal("reschedule"), scheduled_on: day, reason: text(300).min(3) }),
+]);
 
-export const entrySchema = z.object({
+/** Recepción: llega la unidad (el manifiesto se revisa en físico; ya no hay destino ni peso aquí). */
+export const arrivalSchema = z.object({
   schedule_id: z.number().int().positive(),
-  manifest_folio: text(40).min(1),
-  carrier: text(120).min(2),
-  driver: text(120).min(2),
   plates: text(20).min(3),
+  driver: text(120).min(2),
   vehicle: text(120).optional(),
-  destination: text(120).optional(),
-  gross_kg: z.number().positive().max(80_000),
+  /** Empresa transportista: opcional. */
+  carrier: text(120).optional(),
   notes: text(300).optional(),
 });
 
 export const receptionActionSchema = z.discriminatedUnion("action", [
+  // Validación de la carga: análisis del embarque y tipo de valor (tarifa opcional, salvo residuos peligrosos).
   z.object({
-    action: z.literal("exit"),
-    tare_kg: z.number().positive().max(80_000),
-    chlorine_pct: percent.nullable().optional(),
-    compensates_id: z.number().int().positive().nullable().optional(),
+    action: z.literal("validate"),
+    sulfur_pct: percent,
+    chlorine_pct: percent,
+    calorific: z.number().min(0).max(20_000),
+    water_pct: percent,
+    scheme: z.enum(["cobro", "pago", "valor_cero"]),
+    rate_per_ton: z.number().min(0).max(1_000_000).nullable().optional(),
+    lab_folio: text(60).optional(),
+    notes: text(300).optional(),
   }),
+  // Descarga: confirma que la carga validada ya se descargó.
+  z.object({ action: z.literal("discharge") }),
+  z.object({ action: z.literal("reject"), reason: text(300).min(5) }),
+  // Ticket de báscula: total (camión cargado) y tara (camión vacío).
+  z.object({ action: z.literal("exit"), gross_kg: z.number().positive().max(80_000), tare_kg: z.number().positive().max(80_000) }),
   z.object({ action: z.literal("cancel"), reason: text(300).min(3) }),
   z.object({ action: z.literal("chlorine"), chlorine_pct: percent }),
 ]);
@@ -102,8 +115,8 @@ export const parseId = (raw: string) => {
 /** Traduce errores de la base (incluidos los mensajes de las funciones fuel_*) a respuestas claras. */
 export function fuelDatabaseError(error: { code?: string; message: string }, context: string) {
   if (error.code === "23505") {
-    const message = /manifest/i.test(error.message)
-      ? "Ese folio de manifiesto ya está amarrado a otro ticket de báscula."
+    const message = /material/i.test(error.message)
+      ? "Ese material ya está registrado para el proveedor."
       : /rfc/i.test(error.message)
         ? "Ya existe un proveedor con ese RFC."
         : /compensates/i.test(error.message)
@@ -114,12 +127,19 @@ export function fuelDatabaseError(error: { code?: string; message: string }, con
   if (error.code === "23514") {
     return NextResponse.json({ error: "Los datos no pasan las reglas del módulo (análisis o pesos)." }, { status: 409 });
   }
+  // Funciones anteriores a 202612080001 / 202612080002.
+  if (/Indica el transportista|Completa transportista|Escribe el nombre de cada residuo/i.test(error.message)) {
+    return NextResponse.json(
+      { error: "Faltan migraciones del SCA en Supabase (202612080001 y 202612080002)." },
+      { status: 503 },
+    );
+  }
   if (error.code === "P0001" || error.code === "42501") {
     return NextResponse.json({ error: error.message }, { status: error.code === "42501" ? 403 : 409 });
   }
   if (["42P01", "PGRST205", "PGRST202", "42883"].includes(error.code ?? "")) {
     return NextResponse.json(
-      { error: "Faltan migraciones de combustibles en Supabase (202611100001_combustibles_alternos.sql y 202612030001_combustibles_validacion.sql)." },
+      { error: "Faltan migraciones del SCA en Supabase (hasta 202612080004_sca_validacion_de_carga.sql)." },
       { status: 503 },
     );
   }

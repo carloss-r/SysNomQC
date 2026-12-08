@@ -100,7 +100,7 @@ export function HistoryTab({ today }: { today: string }) {
       <div className="directory-toolbar sca-history-toolbar">
         <label className="search-box">
           <Search size={15} />
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar usuario, proveedor, material o manifiesto" aria-label="Buscar en el historial" />
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar usuario, proveedor, material, placas o folio" aria-label="Buscar en el historial" />
           {query && <button type="button" onClick={() => setQuery("")} aria-label="Limpiar búsqueda"><X size={14} /></button>}
         </label>
         <select className="epp-select" value={moduleKey} onChange={(e) => setModuleKey(e.target.value as HistoryModule | "")} aria-label="Módulo">

@@ -3,14 +3,15 @@
 // (supabase/migrations/202611100001_combustibles_alternos.sql); la base es la que bloquea.
 
 /**
- * Límites duros históricos. El de cloro sigue rigiendo el análisis por embarque en báscula;
- * la validación de residuos usa los estándares editables (fuel_quality_standards).
+ * Estándares reales de la planta (los mismos que carga 202612080001 en fuel_quality_standards).
+ * El de cloro rige también el análisis por embarque capturado en la bitácora de báscula;
+ * la validación de residuos usa los estándares editables de la base.
  */
 export const QUALITY_LIMITS = {
-  minCalorific: 5000, // cal/g
-  maxChlorine: 1.8, // %
-  maxWater: 12.0, // %
-  maxSulfur: 1.0, // %
+  minCalorific: 7500, // cal/g
+  maxChlorine: 0.8, // %
+  maxWater: 3.0, // %
+  maxSulfur: 5.0, // %
 } as const;
 
 /** Línea base del coque de petróleo (cal/g). */
@@ -26,17 +27,84 @@ export const COMPENSATION_DAYS = 2;
 
 export type SemaphoreLevel = "verde" | "amarillo" | "rojo" | "sin_datos";
 export type CommercialScheme = "cobro" | "pago" | "valor_cero";
-export type ScheduleStatus = "programado" | "en_planta" | "recibido" | "cancelado";
-export type ReceptionStatus = "en_planta" | "cerrado" | "cancelado";
+export type ScheduleStatus = "programado" | "en_planta" | "recibido" | "rechazado" | "cancelado";
+/**
+ * en_planta: llegó (Recepción) y espera la validación de la carga.
+ * validado: carga analizada y con tipo de valor; espera la descarga.
+ * descargado: ya se descargó; espera el ticket de báscula.
+ * cerrado: báscula capturó total y tara (fin). rechazado: no se descargó (motivo obligatorio).
+ */
+export type ReceptionStatus = "en_planta" | "validado" | "descargado" | "cerrado" | "rechazado" | "cancelado";
 
-export const SCHEME_LABELS: Record<CommercialScheme, string> = { cobro: "Cobro", pago: "Pago", valor_cero: "Valor 0" };
+export const SCHEME_LABELS: Record<CommercialScheme, string> = { cobro: "Se cobra", pago: "Se paga", valor_cero: "Valor cero" };
+export const SCHEME_HINTS: Record<CommercialScheme, string> = {
+  cobro: "El proveedor nos paga por recibir el residuo.",
+  pago: "Pagamos al proveedor por el material.",
+  valor_cero: "Sin cobro ni pago (p. ej. valores no adecuados que requieren mano de obra).",
+};
 export const SCHEDULE_STATUS_LABELS: Record<ScheduleStatus, string> = {
   programado: "Programado",
   en_planta: "En planta",
   recibido: "Recibido",
+  rechazado: "Rechazado",
   cancelado: "Cancelado",
 };
-export const RECEPTION_STATUS_LABELS: Record<ReceptionStatus, string> = { en_planta: "En planta", cerrado: "Cerrado", cancelado: "Cancelado" };
+export const RECEPTION_STATUS_LABELS: Record<ReceptionStatus, string> = {
+  en_planta: "Por validar",
+  validado: "Por descargar",
+  descargado: "Espera báscula",
+  cerrado: "Cerrado",
+  rechazado: "Rechazado",
+  cancelado: "Cancelado",
+};
+
+// ---------------------------------------------------------------------------
+// Catálogo estándar de materiales (el mismo que fuel_materials en la base, 202612080002).
+// Cada proveedor elige de aquí los materiales que entrega; algunos se dividen en tipos.
+// ---------------------------------------------------------------------------
+export type FuelMaterial = { code: string; category: string; name: string; hazardous?: boolean };
+export const FUEL_MATERIALS: FuelMaterial[] = [
+  { code: "carton", category: "Cartón", name: "Cartón" },
+  { code: "pet", category: "PET", name: "PET" },
+  { code: "caucho_llanta", category: "Cauchos", name: "Llanta" },
+  { code: "caucho_manguera", category: "Cauchos", name: "Manguera" },
+  { code: "caucho_hule", category: "Cauchos", name: "Hule" },
+  { code: "polietileno_alta", category: "Polietilenos", name: "Alta densidad" },
+  { code: "polietileno_baja", category: "Polietilenos", name: "Baja densidad" },
+  { code: "textiles", category: "Textiles", name: "Textiles" },
+  { code: "alfombras", category: "Alfombras", name: "Alfombras" },
+  { code: "madera", category: "Madera", name: "Madera" },
+  { code: "plasticos_ingenieria", category: "Plásticos de ingeniería", name: "Plásticos de ingeniería" },
+  { code: "residuos_peligrosos", category: "Residuos peligrosos", name: "Residuos peligrosos", hazardous: true },
+];
+export const MATERIAL_BY_CODE = new Map(FUEL_MATERIALS.map((item) => [item.code, item]));
+/** "Cauchos · Llanta", "Cartón" (cuando la categoría no se divide). Es el nombre que lleva el producto. */
+export const materialLabel = (item: FuelMaterial) => (item.category === item.name ? item.name : `${item.category} · ${item.name}`);
+/** Categorías en orden, con sus tipos. */
+export const MATERIAL_CATEGORIES = FUEL_MATERIALS.reduce<{ category: string; items: FuelMaterial[] }[]>((groups, item) => {
+  const group = groups.find((row) => row.category === item.category);
+  if (group) group.items.push(item);
+  else groups.push({ category: item.category, items: [item] });
+  return groups;
+}, []);
+/** Residuos peligrosos: siempre se cobran, entre $1,000 y $1,500 por tonelada. */
+export const HAZARDOUS_RATE = { min: 1000, max: 1500 } as const;
+
+/** Valores del análisis de una carga en el mismo orden que QUALITY_PARAMS. */
+export const loadValues = (row: Pick<FuelReception, "load_sulfur_pct" | "chlorine_pct" | "load_calorific" | "load_water_pct">): Record<QualityParam, number | null> => ({
+  sulfur: row.load_sulfur_pct,
+  chlorine: row.chlorine_pct,
+  calorific: row.load_calorific,
+  water: row.load_water_pct,
+});
+
+// ---------------------------------------------------------------------------
+// Folios en texto (con prefijo para no confundir agenda y ticket)
+// ---------------------------------------------------------------------------
+/** Folio de programación: PRG-000079. */
+export const scheduleFolio = (id: number) => `PRG-${String(id).padStart(6, "0")}`;
+/** Folio del ticket de báscula: TKT-000012. */
+export const ticketFolio = (id: number) => `TKT-${String(id).padStart(6, "0")}`;
 export const LEVEL_LABELS: Record<SemaphoreLevel, string> = { verde: "Verde", amarillo: "Amarillo", rojo: "Rojo", sin_datos: "Sin datos" };
 
 export type FuelProduct = {
@@ -54,6 +122,8 @@ export type FuelProduct = {
   validated_by_name: string | null;
   scheme: CommercialScheme;
   rate_per_ton: number;
+  /** Material del catálogo estándar (null en productos anteriores al catálogo). */
+  material_code: string | null;
   active: boolean;
   updated_at: string;
   updated_by_name: string | null;
@@ -83,18 +153,24 @@ export type FuelSchedule = {
   scheduled_on: string;
   supplier_id: number;
   product_id: number;
-  carrier: string;
+  /** Ya no se captura al programar (quién maneja se registra en Recepción). Queda en registros anteriores. */
+  carrier: string | null;
   estimated_tons: number;
   notes: string | null;
   status: ScheduleStatus;
   status_note: string | null;
+  /** Reprogramación: fecha original, veces reprogramada y motivo de la última. */
+  original_date: string | null;
+  reschedule_count: number;
+  reschedule_note: string | null;
   created_at: string;
   created_by_name: string | null;
 };
 
 export type FuelReception = {
   id: number;
-  manifest_folio: string;
+  /** El manifiesto se revisa en físico; ya no se captura (queda en tickets anteriores). */
+  manifest_folio: string | null;
   schedule_id: number | null;
   supplier_id: number;
   generator_name: string;
@@ -102,13 +178,28 @@ export type FuelReception = {
   product_id: number;
   product_name: string;
   calorific_value: number;
-  carrier: string;
+  /** Empresa transportista (opcional). */
+  carrier: string | null;
   driver: string;
   plates: string;
   vehicle: string | null;
   destination: string;
-  gross_kg: number;
+  /** Total del ticket de báscula (camión cargado). Se captura en Báscula · salida. */
+  gross_kg: number | null;
+  /** Hora de llegada (Recepción). */
   gross_at: string;
+  discharged_at: string | null;
+  discharged_by_name: string | null;
+  reject_reason: string | null;
+  /** Validación de la carga (el cloro del embarque va en chlorine_pct). */
+  load_sulfur_pct: number | null;
+  load_calorific: number | null;
+  load_water_pct: number | null;
+  load_level: "verde" | "amarillo" | "rojo" | null;
+  load_lab_folio: string | null;
+  load_notes: string | null;
+  load_validated_at: string | null;
+  load_validated_by_name: string | null;
   tare_kg: number | null;
   tare_at: string | null;
   net_kg: number | null;
@@ -290,6 +381,9 @@ export function standardRanges(standard: FuelStandard, decimals: number) {
 export const productUsable = (product: Pick<FuelProduct, "active" | "validation_level" | "calorific_value">) =>
   product.active && (product.validation_level === "verde" || product.validation_level === "amarillo") && product.calorific_value !== null;
 
+/** Placa comparable: mayúsculas, sin espacios ni guiones ("ab-12 34" → "AB1234"). */
+export const plateKey = (value: string) => value.toUpperCase().replace(/[^A-Z0-9Ñ]/g, "");
+
 export const RFC_PATTERN = /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/;
 
 /** Días entre dos fechas YYYY-MM-DD (b - a), sin pasar por zona horaria. */
@@ -361,6 +455,14 @@ export function fmt(value: number | null | undefined, decimals = 2): string {
 }
 export const money = (value: number | null | undefined) =>
   value === null || value === undefined ? "—" : value.toLocaleString("es-MX", { style: "currency", currency: "MXN" });
+
+const PLANT_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City", year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** Día de la planta (YYYY-MM-DD) de una fecha y hora ISO. */
+export function plantDayOf(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value.slice(0, 10) : PLANT_DAY.format(date);
+}
 
 /** Hoy en la planta (hora del centro de México), como YYYY-MM-DD. */
 export function plantToday(): string {
