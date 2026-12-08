@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { fmt, QUALITY_PARAMS, SCHEME_LABELS, VALIDATION_LABELS, type CommercialScheme, type ValidationLevel } from "@/lib/fuels";
+import { fmt, QUALITY_PARAMS, SCHEME_LABELS, scheduleFolio, ticketFolio, VALIDATION_LABELS, type CommercialScheme, type ValidationLevel } from "@/lib/fuels";
 import { reportServerIncident } from "@/lib/incidents";
 import { createServiceClient } from "@/lib/supabase-admin";
 import { getAuthenticatedClient } from "../../employees/_server";
@@ -52,11 +52,11 @@ export async function GET(request: NextRequest) {
       userIds.length ? admin.from("authorized_users").select("user_id,full_name").in("user_id", userIds) : null,
       productIds.length ? admin.from("fuel_products").select("id,name,supplier_id").in("id", productIds) : null,
       scheduleIds.length ? admin.from("fuel_schedule").select("id,scheduled_on,supplier_id,product_id").in("id", scheduleIds) : null,
-      receptionIds.length ? admin.from("fuel_receptions").select("id,manifest_folio,supplier_id,product_name,plates").in("id", receptionIds) : null,
+      receptionIds.length ? admin.from("fuel_receptions").select("id,supplier_id,product_name,plates").in("id", receptionIds) : null,
     ]);
     const productMap = new Map(((products?.data ?? []) as { id: number; name: string; supplier_id: number }[]).map((row) => [row.id, row]));
     const scheduleMap = new Map(((schedule?.data ?? []) as { id: number; scheduled_on: string; supplier_id: number; product_id: number }[]).map((row) => [row.id, row]));
-    const receptionMap = new Map(((receptions?.data ?? []) as { id: number; manifest_folio: string; supplier_id: number; product_name: string; plates: string }[]).map((row) => [row.id, row]));
+    const receptionMap = new Map(((receptions?.data ?? []) as { id: number; supplier_id: number; product_name: string; plates: string }[]).map((row) => [row.id, row]));
 
     // Productos de la agenda que no venían ya en la lista.
     const extraProducts = [...scheduleMap.values()].map((row) => row.product_id).filter((id) => !productMap.has(id));
@@ -110,34 +110,56 @@ export async function GET(request: NextRequest) {
           return { ...base, module: "standards", verb: "Ajustó el estándar de", subject: param?.label ?? String(row.target), detail: `Verde ${num(meta.green_limit) ?? "—"} · Rojo ${num(meta.red_limit) ?? "—"} ${param?.unit ?? ""}`.trim() };
         }
         case "fuels.schedule.create":
+        case "fuels.schedule.reschedule":
         case "fuels.schedule.cancel": {
           const item = scheduleMap.get(id);
           const tons = num(meta.tons);
           const date = typeof meta.date === "string" ? meta.date : item?.scheduled_on;
+          const verbs: Record<string, string> = {
+            "fuels.schedule.create": "Programó una recepción de",
+            "fuels.schedule.reschedule": "Reprogramó la recepción de",
+            "fuels.schedule.cancel": "Canceló la recepción programada de",
+          };
+          const reason = typeof meta.reason === "string" ? meta.reason : "";
           return {
             ...base,
             module: "schedule",
-            verb: row.action.endsWith("create") ? "Programó una recepción de" : "Canceló la recepción programada de",
-            subject: item ? productLabel(item.product_id) : `Agenda #${row.target}`,
-            detail: [date ? `Para el ${date.split("-").reverse().join("/")}` : "", tons === null ? "" : `${fmt(tons, 1)} t estimadas`].filter(Boolean).join(" · "),
+            verb: verbs[row.action],
+            subject: `${scheduleFolio(id)}${item ? ` · ${productLabel(item.product_id)}` : ""}`,
+            detail: [date ? `${row.action.endsWith("reschedule") ? "Nueva fecha" : "Para el"} ${date.split("-").reverse().join("/")}` : "", tons === null ? "" : `${fmt(tons, 1)} t estimadas`, reason].filter(Boolean).join(" · "),
           };
         }
         case "fuels.scale.entry":
+        case "fuels.scale.discharge":
+        case "fuels.scale.reject":
         case "fuels.scale.exit":
         case "fuels.scale.cancel":
         case "fuels.scale.chlorine": {
           const item = receptionMap.get(id);
-          const subject = item ? `Manifiesto ${item.manifest_folio} · ${item.product_name} · ${supplierName.get(item.supplier_id) ?? "proveedor"}` : `Ticket #${row.target}`;
+          const subject = `${ticketFolio(id)}${item ? ` · ${item.product_name} · ${supplierName.get(item.supplier_id) ?? "proveedor"}` : ""}`;
           const verbs: Record<string, string> = {
-            "fuels.scale.entry": "Registró la entrada en báscula de",
-            "fuels.scale.exit": "Registró la salida y cerró el ticket de",
+            "fuels.scale.entry": "Registró la llegada a recepción de",
+            "fuels.scale.discharge": "Autorizó la descarga de",
+            "fuels.scale.reject": "Rechazó la carga de",
+            "fuels.scale.exit": "Capturó el ticket de báscula y cerró",
             "fuels.scale.cancel": "Canceló el ticket de",
             "fuels.scale.chlorine": "Capturó el cloro de laboratorio de",
           };
           const gross = num(meta.gross_kg);
           const net = num(meta.net_kg);
           const chlorine = num(meta.chlorine_pct);
-          const detail = [item?.plates ? `Placas ${item.plates}` : "", gross !== null ? `Bruto ${fmt(gross, 0)} kg` : "", net !== null ? `Neto ${fmt(net, 0)} kg` : "", chlorine !== null ? `Cloro ${fmt(chlorine, 2)} %` : ""].filter(Boolean).join(" · ");
+          const tare = num(meta.tare_kg);
+          const rate = num(meta.rate_per_ton);
+          const scheme = typeof meta.scheme === "string" ? SCHEME_LABELS[meta.scheme as CommercialScheme] : "";
+          const detail = [
+            item?.plates ? `Placas ${item.plates}` : "",
+            scheme ? `${scheme}${rate ? ` · $${fmt(rate, 2)}/t` : ""}` : "",
+            gross !== null ? `Total ${fmt(gross, 0)} kg` : "",
+            tare !== null ? `Tara ${fmt(tare, 0)} kg` : "",
+            net !== null ? `Neto ${fmt(net, 0)} kg` : "",
+            chlorine !== null ? `Cloro ${fmt(chlorine, 2)} %` : "",
+            typeof meta.reason === "string" ? `Motivo: ${meta.reason}` : "",
+          ].filter(Boolean).join(" · ");
           return { ...base, module: "scale", verb: verbs[row.action], subject, detail };
         }
         case "fuels.product.commercial": {

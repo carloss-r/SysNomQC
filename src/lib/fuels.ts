@@ -27,17 +27,74 @@ export const COMPENSATION_DAYS = 2;
 
 export type SemaphoreLevel = "verde" | "amarillo" | "rojo" | "sin_datos";
 export type CommercialScheme = "cobro" | "pago" | "valor_cero";
-export type ScheduleStatus = "programado" | "en_planta" | "recibido" | "cancelado";
-export type ReceptionStatus = "en_planta" | "cerrado" | "cancelado";
+export type ScheduleStatus = "programado" | "en_planta" | "recibido" | "rechazado" | "cancelado";
+/**
+ * en_planta: llegó (Recepción) y espera la decisión de descarga.
+ * descargado: se aceptó la descarga con su tipo de valor; espera el ticket de báscula.
+ * cerrado: báscula capturó total y tara. rechazado: no se descargó (motivo obligatorio).
+ */
+export type ReceptionStatus = "en_planta" | "descargado" | "cerrado" | "rechazado" | "cancelado";
 
-export const SCHEME_LABELS: Record<CommercialScheme, string> = { cobro: "Cobro", pago: "Pago", valor_cero: "Valor 0" };
+export const SCHEME_LABELS: Record<CommercialScheme, string> = { cobro: "Se cobra", pago: "Se paga", valor_cero: "Valor cero" };
+export const SCHEME_HINTS: Record<CommercialScheme, string> = {
+  cobro: "El proveedor nos paga por recibir el residuo.",
+  pago: "Pagamos al proveedor por el material.",
+  valor_cero: "Sin cobro ni pago (p. ej. valores no adecuados que requieren mano de obra).",
+};
 export const SCHEDULE_STATUS_LABELS: Record<ScheduleStatus, string> = {
   programado: "Programado",
   en_planta: "En planta",
   recibido: "Recibido",
+  rechazado: "Rechazado",
   cancelado: "Cancelado",
 };
-export const RECEPTION_STATUS_LABELS: Record<ReceptionStatus, string> = { en_planta: "En planta", cerrado: "Cerrado", cancelado: "Cancelado" };
+export const RECEPTION_STATUS_LABELS: Record<ReceptionStatus, string> = {
+  en_planta: "Por descargar",
+  descargado: "Espera báscula",
+  cerrado: "Cerrado",
+  rechazado: "Rechazado",
+  cancelado: "Cancelado",
+};
+
+// ---------------------------------------------------------------------------
+// Catálogo estándar de materiales (el mismo que fuel_materials en la base, 202612080002).
+// Cada proveedor elige de aquí los materiales que entrega; algunos se dividen en tipos.
+// ---------------------------------------------------------------------------
+export type FuelMaterial = { code: string; category: string; name: string; hazardous?: boolean };
+export const FUEL_MATERIALS: FuelMaterial[] = [
+  { code: "carton", category: "Cartón", name: "Cartón" },
+  { code: "pet", category: "PET", name: "PET" },
+  { code: "caucho_llanta", category: "Cauchos", name: "Llanta" },
+  { code: "caucho_manguera", category: "Cauchos", name: "Manguera" },
+  { code: "caucho_hule", category: "Cauchos", name: "Hule" },
+  { code: "polietileno_alta", category: "Polietilenos", name: "Alta densidad" },
+  { code: "polietileno_baja", category: "Polietilenos", name: "Baja densidad" },
+  { code: "textiles", category: "Textiles", name: "Textiles" },
+  { code: "alfombras", category: "Alfombras", name: "Alfombras" },
+  { code: "madera", category: "Madera", name: "Madera" },
+  { code: "plasticos_ingenieria", category: "Plásticos de ingeniería", name: "Plásticos de ingeniería" },
+  { code: "residuos_peligrosos", category: "Residuos peligrosos", name: "Residuos peligrosos", hazardous: true },
+];
+export const MATERIAL_BY_CODE = new Map(FUEL_MATERIALS.map((item) => [item.code, item]));
+/** "Cauchos · Llanta", "Cartón" (cuando la categoría no se divide). Es el nombre que lleva el producto. */
+export const materialLabel = (item: FuelMaterial) => (item.category === item.name ? item.name : `${item.category} · ${item.name}`);
+/** Categorías en orden, con sus tipos. */
+export const MATERIAL_CATEGORIES = FUEL_MATERIALS.reduce<{ category: string; items: FuelMaterial[] }[]>((groups, item) => {
+  const group = groups.find((row) => row.category === item.category);
+  if (group) group.items.push(item);
+  else groups.push({ category: item.category, items: [item] });
+  return groups;
+}, []);
+/** Residuos peligrosos: siempre se cobran, entre $1,000 y $1,500 por tonelada. */
+export const HAZARDOUS_RATE = { min: 1000, max: 1500 } as const;
+
+// ---------------------------------------------------------------------------
+// Folios en texto (con prefijo para no confundir agenda y ticket)
+// ---------------------------------------------------------------------------
+/** Folio de programación: PRG-000079. */
+export const scheduleFolio = (id: number) => `PRG-${String(id).padStart(6, "0")}`;
+/** Folio del ticket de báscula: TKT-000012. */
+export const ticketFolio = (id: number) => `TKT-${String(id).padStart(6, "0")}`;
 export const LEVEL_LABELS: Record<SemaphoreLevel, string> = { verde: "Verde", amarillo: "Amarillo", rojo: "Rojo", sin_datos: "Sin datos" };
 
 export type FuelProduct = {
@@ -55,6 +112,8 @@ export type FuelProduct = {
   validated_by_name: string | null;
   scheme: CommercialScheme;
   rate_per_ton: number;
+  /** Material del catálogo estándar (null en productos anteriores al catálogo). */
+  material_code: string | null;
   active: boolean;
   updated_at: string;
   updated_by_name: string | null;
@@ -90,13 +149,18 @@ export type FuelSchedule = {
   notes: string | null;
   status: ScheduleStatus;
   status_note: string | null;
+  /** Reprogramación: fecha original, veces reprogramada y motivo de la última. */
+  original_date: string | null;
+  reschedule_count: number;
+  reschedule_note: string | null;
   created_at: string;
   created_by_name: string | null;
 };
 
 export type FuelReception = {
   id: number;
-  manifest_folio: string;
+  /** El manifiesto se revisa en físico; ya no se captura (queda en tickets anteriores). */
+  manifest_folio: string | null;
   schedule_id: number | null;
   supplier_id: number;
   generator_name: string;
@@ -110,8 +174,13 @@ export type FuelReception = {
   plates: string;
   vehicle: string | null;
   destination: string;
-  gross_kg: number;
+  /** Total del ticket de báscula (camión cargado). Se captura en Báscula · salida. */
+  gross_kg: number | null;
+  /** Hora de llegada (Recepción). */
   gross_at: string;
+  discharged_at: string | null;
+  discharged_by_name: string | null;
+  reject_reason: string | null;
   tare_kg: number | null;
   tare_at: string | null;
   net_kg: number | null;

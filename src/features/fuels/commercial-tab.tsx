@@ -150,7 +150,7 @@ export function CommercialTab({ today, suppliers, receptions, onChanged }: { tod
             { header: "Tarifa ($/t)", width: 11, align: "right" },
             { header: "Subtotal", width: 12, align: "right" },
           ],
-          rows: rows.map((row) => [row.id, formatDay(row.received_on), row.manifest_folio, row.generator_name, row.product_name, SCHEME_LABELS[row.scheme ?? "valor_cero"], fmt(netTons(row), 3), money(row.rate_per_ton), money(row.subtotal)]),
+          rows: rows.map((row) => [row.id, formatDay(row.received_on), row.manifest_folio ?? "—", row.generator_name, row.product_name, SCHEME_LABELS[row.scheme ?? "valor_cero"], fmt(netTons(row), 3), money(row.rate_per_ton), money(row.subtotal)]),
           empty: "Sin recepciones en el periodo.",
         },
       ],

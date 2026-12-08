@@ -1,4 +1,4 @@
-import { CHLORINE_LABELS, fmt, receptionGcal, type ChlorineState, type FuelReception } from "@/lib/fuels";
+import { CHLORINE_LABELS, fmt, money, SCHEME_LABELS, scheduleFolio, ticketFolio, type ChlorineState, type FuelReception } from "@/lib/fuels";
 import { loadLogo } from "@/shared/reports/report-export";
 import { formatDateTime } from "./format";
 
@@ -10,10 +10,11 @@ const SOFT: [number, number, number] = [232, 242, 235];
 
 /**
  * M3 · Certificado de recepción oficial para el cliente (solo para tickets cerrados).
- * Datos del generador, transportista, destino y toneladas recibidas.
+ * Datos del generador, vehículo, tipo de valor y pesos del ticket de báscula (total, tara y neto).
  */
 export async function downloadCertificatePdf(reception: FuelReception, chlorine: ChlorineState, generatedBy: string) {
-  if (reception.status !== "cerrado" || reception.net_kg === null) throw new Error("El ticket no está cerrado.");
+  if (reception.status !== "cerrado" || reception.net_kg === null || reception.gross_kg === null) throw new Error("El ticket no está cerrado.");
+  const netKg = reception.net_kg;
   const [{ jsPDF }, logo] = await Promise.all([import("jspdf"), loadLogo()]);
   const doc = new jsPDF({ unit: "mm", format: "letter" });
   const pageW = doc.internal.pageSize.getWidth();
@@ -42,9 +43,9 @@ export async function downloadCertificatePdf(reception: FuelReception, chlorine:
   y -= 12;
   text(`Ticket de báscula`, pageW - margin, 8, "normal", MUTED, "right");
   y += 7;
-  text(`No. ${String(reception.id).padStart(6, "0")}`, pageW - margin, 15, "bold", GREEN, "right");
+  text(ticketFolio(reception.id), pageW - margin, 15, "bold", GREEN, "right");
   y += 5;
-  text(`Manifiesto ${reception.manifest_folio}`, pageW - margin, 9, "bold", INK, "right");
+  text(reception.schedule_id ? `Programación ${scheduleFolio(reception.schedule_id)}` : "Sin programación", pageW - margin, 9, "bold", INK, "right");
   y += 10;
   doc.setDrawColor(...GOLD);
   doc.setLineWidth(0.8);
@@ -91,18 +92,19 @@ export async function downloadCertificatePdf(reception: FuelReception, chlorine:
     ["Vehículo", reception.vehicle ?? "—"],
   ], margin + half + 6, half, top);
   y = Math.max(leftEnd, rightEnd) + 2;
-  y = block("Destino y fechas", [
-    ["Destino", reception.destination],
-    ["Entrada (peso bruto)", formatDateTime(reception.gross_at)],
-    ["Salida y cierre (tara)", formatDateTime(reception.tare_at)],
+  y = block("Descarga y fechas", [
+    ["Tipo de valor", `${reception.scheme ? SCHEME_LABELS[reception.scheme] : "—"}${reception.rate_per_ton ? ` · ${money(reception.rate_per_ton)} por tonelada · subtotal ${money(reception.subtotal)}` : ""}`],
+    ["Llegada a planta", formatDateTime(reception.gross_at)],
+    ["Descarga autorizada", `${formatDateTime(reception.discharged_at)}${reception.discharged_by_name ? ` · ${reception.discharged_by_name}` : ""}`],
+    ["Ticket de báscula y cierre", formatDateTime(reception.tare_at)],
   ], margin, usable, y) + 2;
 
   // Pesos
   const boxes: [string, string][] = [
-    ["Peso bruto", `${fmt(reception.gross_kg, 0)} kg`],
+    ["Total (cargado)", `${fmt(reception.gross_kg, 0)} kg`],
     ["Tara", `${fmt(reception.tare_kg, 0)} kg`],
     ["Peso neto", `${fmt(reception.net_kg, 0)} kg`],
-    ["Toneladas recibidas", `${fmt(reception.net_kg / 1000, 3)} t`],
+    ["Toneladas recibidas", `${fmt(netKg / 1000, 3)} t`],
   ];
   const gap = 4;
   const boxW = (usable - gap * 3) / 4;
@@ -125,7 +127,7 @@ export async function downloadCertificatePdf(reception: FuelReception, chlorine:
   });
   y += 25;
 
-  text(`Energía aportada: ${fmt(receptionGcal(reception), 3)} Gcal  ·  Cloro del embarque: ${reception.chlorine_pct === null ? "sin análisis" : `${fmt(reception.chlorine_pct, 2)} %`} (${CHLORINE_LABELS[chlorine]})`, margin, 9, "normal", INK);
+  text(`Cloro del embarque (laboratorio): ${reception.chlorine_pct === null ? "sin análisis" : `${fmt(reception.chlorine_pct, 2)} %`} (${CHLORINE_LABELS[chlorine]})`, margin, 9, "normal", INK);
   y += 5;
   if (reception.compensates_id) {
     text(`Embarque de compensación del ticket No. ${String(reception.compensates_id).padStart(6, "0")} (corrección cruzada).`, margin, 9, "bold", GREEN);
@@ -160,10 +162,10 @@ export async function downloadCertificatePdf(reception: FuelReception, chlorine:
   doc.setFontSize(7.5);
   doc.setTextColor(...MUTED);
   doc.text(
-    `Certificado generado el ${formatDateTime(new Date().toISOString())} por ${generatedBy} · SysNomQC. El ticket ${reception.id} está cerrado y amarrado al manifiesto ${reception.manifest_folio}; no admite cambios.`,
+    `Certificado generado el ${formatDateTime(new Date().toISOString())} por ${generatedBy} · SysNomQC. El ticket ${ticketFolio(reception.id)} está cerrado; no admite cambios. Neto = total − tara.`,
     margin,
     pageH - 10,
     { maxWidth: usable },
   );
-  doc.save(`Certificado_recepcion_${reception.id}_${reception.manifest_folio.replace(/[^A-Za-z0-9]+/g, "_")}.pdf`);
+  doc.save(`Certificado_${ticketFolio(reception.id)}.pdf`);
 }

@@ -248,7 +248,7 @@ export function EcologyTab({
           ],
           rows: chlorineIssues.map(({ row, state }) => {
             const fix = receptions.find((item) => item.compensates_id === row.id && item.status === "cerrado");
-            return [row.id, formatDay(row.received_on), row.manifest_folio, row.generator_name, fmt(netTons(row), 3), fmt(row.chlorine_pct, 2),
+            return [row.id, formatDay(row.received_on), row.manifest_folio ?? "—", row.generator_name, fmt(netTons(row), 3), fmt(row.chlorine_pct, 2),
               fix ? `${CHLORINE_LABELS[state]} con ${fix.manifest_folio} (${fmt(fix.chlorine_pct, 2)} %)` : CHLORINE_LABELS[state]];
           }),
           empty: "Ningún embarque fuera de especificación.",
@@ -263,7 +263,7 @@ export function EcologyTab({
             { header: "Neto (t)", width: 10, align: "right" },
             { header: "% del mes al cerrar", width: 14, align: "right" },
           ],
-          rows: audit.map((row) => [row.id, formatDay(row.received_on), row.manifest_folio, row.generator_name, fmt(netTons(row), 3), fmt(row.month_pct_after, 2)]),
+          rows: audit.map((row) => [row.id, formatDay(row.received_on), row.manifest_folio ?? "—", row.generator_name, fmt(netTons(row), 3), fmt(row.month_pct_after, 2)]),
           empty: `Ningún ticket cerrado con la sustitución del mes en ${SEMARNAT_LIMIT} % o más.`,
         },
       ],

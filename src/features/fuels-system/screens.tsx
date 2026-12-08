@@ -1,15 +1,16 @@
 "use client";
 
-import { ArrowRight, CalendarPlus, FlaskConical, Lock, Plus, Truck } from "lucide-react";
+import { ArrowRight, CalendarPlus, FlaskConical, Lock, PackageCheck, Plus, Truck } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { fmt, productUsable, supplierApproved, type SemaphoreLevel } from "@/lib/fuels";
+import { fmt, plantDayOf, productUsable, supplierApproved, type SemaphoreLevel } from "@/lib/fuels";
 import { addDays } from "@/features/fuels/format";
 import { HistoryTab } from "@/features/fuels/history-tab";
 import { ReceptionTab } from "@/features/fuels/reception-tab";
 import { ScaleTab } from "@/features/fuels/scale-tab";
 import { ScheduleTab } from "@/features/fuels/schedule-tab";
+import { UnitsPanel } from "@/features/fuels/units-panel";
 import { SuppliersTab } from "@/features/fuels/suppliers-tab";
 import { StandardsPanel, ValidationTab } from "@/features/fuels/validation-tab";
 import { LoadingState } from "@/shared/ui/loading";
@@ -139,14 +140,14 @@ export function ValidationScreen() {
 }
 
 export function ScheduleScreen() {
-  const { today, schedule, suppliers, products, perms, open, reload, stats } = useFuels();
+  const { today, schedule, suppliers, products, perms, open, reload, stats, printFolio } = useFuels();
   const upcoming = schedule.filter((row) => row.status === "programado" && row.scheduled_on > today);
   const late = schedule.filter((row) => row.status === "programado" && row.scheduled_on < today && row.scheduled_on >= addDays(today, -7)).length;
   const ready = suppliers.filter((item) => supplierApproved(item, today) && item.products.some(productUsable)).length;
   return (
     <Screen
       title="Programación"
-      description="Agenda de recepciones con proveedores aprobados y residuos validados. Quién maneja y las placas se registran en Recepción, al llegar."
+      description="Agenda con proveedores aprobados y materiales validados. Cada carga lleva un folio PRG que se puede descargar en PDF; si cambia la fecha, se reprograma con su motivo."
       actions={perms.schedule && <button className="button button-gold" onClick={() => open({ type: "schedule" })}><CalendarPlus size={17} /> Programar recepción</button>}
       stats={
         <Stats
@@ -160,7 +161,16 @@ export function ScheduleScreen() {
       }
     >
       <section className="sca-panel">
-        <ScheduleTab today={today} schedule={schedule} suppliers={suppliers} products={products} canEdit={perms.schedule} onChanged={reload} />
+        <ScheduleTab
+          today={today}
+          schedule={schedule}
+          suppliers={suppliers}
+          products={products}
+          canEdit={perms.schedule}
+          onChanged={reload}
+          onReschedule={(row) => open({ type: "reschedule", schedule: row })}
+          onFolio={(row) => void printFolio(row)}
+        />
       </section>
     </Screen>
   );
@@ -171,19 +181,19 @@ export function ReceptionScreen() {
   return (
     <Screen
       title="Recepción"
-      description="Llega la unidad: busca su carga en la agenda, registra placas, chofer y peso bruto. La salida se captura en Báscula, por placa."
-      actions={perms.scale && <button className="button button-gold" onClick={() => open({ type: "entry" })}><Truck size={17} /> Capturar entrada</button>}
+      description="Llega la unidad: búscala por folio, proveedor o material y registra placas y chofer. El manifiesto se revisa en físico. Si no llega, reprográmala."
+      actions={perms.scale && <button className="button button-gold" onClick={() => open({ type: "entry" })}><Truck size={17} /> Registrar llegada</button>}
       stats={
         <Stats
           items={[
             { label: "Por recibir", value: stats.arrivals, detail: stats.arrivals === 1 ? "carga de hoy o atrasada" : "cargas de hoy o atrasadas", tone: stats.arrivals ? "amarillo" : "neutral" },
-            { label: "Entradas hoy", value: stats.entriesToday, detail: stats.entriesToday === 1 ? "unidad" : "unidades" },
+            { label: "Llegadas hoy", value: stats.entriesToday, detail: stats.entriesToday === 1 ? "unidad" : "unidades" },
             {
-              label: "En planta",
-              value: stats.inPlant,
-              detail: stats.inPlant ? "Ir a Báscula · salida" : "sin unidades",
-              tone: stats.inPlant ? "amarillo" : "neutral",
-              href: stats.inPlant ? `${SCA_BASE}/bascula` : undefined,
+              label: "Por descargar",
+              value: stats.toDischarge,
+              detail: stats.toDischarge ? "Ir a Descarga" : "sin pendientes",
+              tone: stats.toDischarge ? "amarillo" : "neutral",
+              href: stats.toDischarge ? `${SCA_BASE}/descarga` : undefined,
             },
           ]}
         />
@@ -197,7 +207,49 @@ export function ReceptionScreen() {
           suppliers={suppliers}
           products={products}
           canOperate={perms.scale}
+          canSchedule={perms.schedule}
           onReceive={(row) => open({ type: "entry", scheduleId: row.id })}
+          onReschedule={(row) => open({ type: "reschedule", schedule: row })}
+        />
+      </section>
+    </Screen>
+  );
+}
+
+export function DischargeScreen() {
+  const { today, receptions, perms, open, reload, stats } = useFuels();
+  const waiting = receptions.filter((row) => row.status === "en_planta");
+  const rejectedToday = receptions.filter((row) => row.status === "rechazado" && row.tare_at && plantDayOf(row.tare_at) === today).length;
+  return (
+    <Screen
+      title="Descarga"
+      description="Revisa la carga y marca el tipo de valor: se cobra, se paga o valor cero. Si los valores no son adecuados y requiere mano de obra, ofrece valor cero; si el proveedor no acepta, recházala con su motivo."
+      stats={
+        <Stats
+          items={[
+            { label: "Por descargar", value: stats.toDischarge, detail: stats.toDischarge === 1 ? "unidad en planta" : "unidades en planta", tone: stats.toDischarge ? "amarillo" : "neutral" },
+            {
+              label: "Esperan báscula",
+              value: stats.toWeigh,
+              detail: stats.toWeigh ? "Ir a Báscula" : "sin pendientes",
+              href: stats.toWeigh ? `${SCA_BASE}/bascula` : undefined,
+            },
+            { label: "Rechazadas hoy", value: rejectedToday, detail: rejectedToday === 1 ? "carga" : "cargas", tone: rejectedToday ? "rojo" : "neutral" },
+          ]}
+        />
+      }
+    >
+      <section className="sca-panel">
+        <UnitsPanel
+          title="Por descargar"
+          units={waiting}
+          today={today}
+          canOperate={perms.scale}
+          empty="No hay unidades por descargar. Las llegadas se registran en Recepción."
+          actionLabel="Revisar descarga"
+          actionIcon={PackageCheck}
+          onAction={(reception) => open({ type: "discharge", reception })}
+          onChanged={reload}
         />
       </section>
     </Screen>
@@ -209,13 +261,13 @@ export function ScaleScreen() {
   const closedToday = receptions.filter((row) => row.status === "cerrado" && row.received_on === today).length;
   return (
     <Screen
-      title="Báscula · salida"
-      description="Las unidades salen en cualquier orden: búscala por placa, revisa los datos de su carga y captura la tara. El ticket queda cerrado."
-      actions={perms.scale && <button className="button button-gold" onClick={() => open({ type: "exit", reception: null })} disabled={!stats.inPlant}><Lock size={17} /> Capturar salida</button>}
+      title="Báscula"
+      description="Con el ticket de báscula: busca la unidad por placa y captura TOTAL (camión cargado) y TARA (camión vacío). El NETO = total − tara es lo que ingresó a planta."
+      actions={perms.scale && <button className="button button-gold" onClick={() => open({ type: "exit", reception: null })} disabled={!stats.toWeigh}><Lock size={17} /> Capturar ticket</button>}
       stats={
         <Stats
           items={[
-            { label: "En planta", value: stats.inPlant, detail: stats.inPlant ? "esperan tara" : "sin unidades", tone: stats.inPlant ? "amarillo" : "neutral" },
+            { label: "Esperan báscula", value: stats.toWeigh, detail: stats.toWeigh ? "descargadas" : "sin unidades", tone: stats.toWeigh ? "amarillo" : "neutral" },
             { label: "Cerrados hoy", value: closedToday, detail: closedToday === 1 ? "ticket" : "tickets" },
             { label: "Recibido hoy", value: `${fmt(stats.todayTons, 2)} t`, detail: "peso neto" },
           ]}

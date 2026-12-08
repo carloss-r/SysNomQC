@@ -1,17 +1,32 @@
 "use client";
 
-import { ArrowLeft, Lock, Scale, Search, Truck, X } from "lucide-react";
+import { ArrowLeft, Ban, Check, CircleDollarSign, Lock, PackageCheck, Search, Truck, X } from "lucide-react";
 import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { describeError, requestApi } from "@/lib/api-client";
-import { fmt, plateKey, type FuelProduct, type FuelReception, type FuelSchedule, type FuelSupplier } from "@/lib/fuels";
+import {
+  fmt,
+  HAZARDOUS_RATE,
+  MATERIAL_BY_CODE,
+  money,
+  plateKey,
+  QUALITY_PARAMS,
+  scheduleFolio,
+  SCHEME_HINTS,
+  SCHEME_LABELS,
+  ticketFolio,
+  VALIDATION_LABELS,
+  type CommercialScheme,
+  type FuelProduct,
+  type FuelReception,
+  type FuelSchedule,
+  type FuelSupplier,
+} from "@/lib/fuels";
 import { useAuth } from "@/features/auth/auth-provider";
 import { Field } from "@/shared/ui/field";
 import { useNotify } from "@/shared/ui/notice-provider";
 import { BusyLabel } from "@/shared/ui/loading";
-import { AGENDA_FILTERS, AgendaList, filterAgenda, InPlantCard, matchPlates, receivableAgenda, type AgendaFilter } from "./agenda-search";
+import { AGENDA_FILTERS, AgendaList, filterAgenda, InPlantCard, isOpenTicket, matchPlates, receivableAgenda, type AgendaFilter } from "./agenda-search";
 import { formatDateTime, formatDay, parseNumber } from "./format";
-
-const DEFAULT_DESTINATION = "Horno de clínker (coprocesamiento)";
 
 function Backdrop({ busy, onClose, children }: { busy: boolean; onClose: () => void; children: ReactNode }) {
   return (
@@ -42,8 +57,9 @@ function useListKeys<T extends { id: number }>(rows: T[], onPick: (row: T) => vo
 }
 
 // ---------------------------------------------------------------------------
-// Recepción · Capturar entrada (peso bruto)
-// Paso 1: buscar la carga en la agenda. Paso 2: unidad (placas, chofer) y peso bruto.
+// Recepción · Registrar llegada
+// Paso 1: buscar la carga en la agenda. Paso 2: placas, chofer y vehículo.
+// El manifiesto se revisa en físico; el peso se captura después en Báscula con el ticket.
 // ---------------------------------------------------------------------------
 export function EntryModal({
   today,
@@ -73,7 +89,7 @@ export function EntryModal({
   );
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<AgendaFilter>("todas");
-  const [form, setForm] = useState({ manifest_folio: "", plates: "", driver: "", vehicle: "", carrier: "", destination: DEFAULT_DESTINATION, gross_kg: "", notes: "" });
+  const [form, setForm] = useState({ plates: "", driver: "", vehicle: "", carrier: "", notes: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
@@ -87,10 +103,7 @@ export function EntryModal({
     setError("");
   };
   const keys = useListKeys(rows, pick);
-  const gross = parseNumber(form.gross_kg);
-  const plateInPlant = form.plates.trim()
-    ? receptions.find((row) => row.status === "en_planta" && plateKey(row.plates) === plateKey(form.plates))
-    : undefined;
+  const plateInPlant = form.plates.trim() ? receptions.find((row) => isOpenTicket(row) && plateKey(row.plates) === plateKey(form.plates)) : undefined;
   const lateCount = agenda.filter((row) => row.scheduled_on < today).length;
 
   function back() {
@@ -105,11 +118,11 @@ export function EntryModal({
       return;
     }
     if (plateInPlant) {
-      setError(`La unidad ${plateInPlant.plates} ya está en planta (ticket ${plateInPlant.id}). Captura su salida en Báscula antes de registrar otra entrada.`);
+      setError(`La unidad ${plateInPlant.plates} ya está en planta (${ticketFolio(plateInPlant.id)}). Termina su ticket antes de registrar otra llegada.`);
       return;
     }
-    if (!gross || gross <= 0 || gross > 80_000) {
-      setError("Captura el peso bruto en kg (máximo 80,000).");
+    if (form.plates.trim().length < 3 || form.driver.trim().length < 2) {
+      setError("Captura placas y chofer.");
       return;
     }
     setBusy(true);
@@ -119,21 +132,18 @@ export function EntryModal({
         method: "POST",
         body: JSON.stringify({
           schedule_id: selected.id,
-          manifest_folio: form.manifest_folio,
-          driver: form.driver,
           plates: form.plates,
+          driver: form.driver,
           vehicle: form.vehicle || undefined,
           carrier: form.carrier || undefined,
-          destination: form.destination || undefined,
-          gross_kg: gross,
           notes: form.notes || undefined,
         }),
       });
-      notify("success", `Entrada registrada · ticket ${id}`, `${form.plates.toUpperCase()} · ${supplier?.business_name ?? ""} · ${fmt(gross, 0)} kg brutos. A la salida, búscala por placa en Báscula.`);
+      notify("success", `Llegada registrada · ${ticketFolio(id)}`, `${form.plates.toUpperCase()} · ${supplier?.business_name ?? ""}. Sigue en Descarga.`);
       await onSaved();
       onClose();
     } catch (err) {
-      setError(describeError(err, "No se pudo registrar la entrada."));
+      setError(describeError(err, "No se pudo registrar la llegada."));
     } finally {
       setBusy(false);
     }
@@ -147,8 +157,8 @@ export function EntryModal({
         <div className="modal-header">
           <div className="modal-heading-icon"><Truck size={19} /></div>
           <div>
-            <h2 id="fuel-entry-title">{selected ? `Entrada · agenda #${selected.id}` : "Capturar entrada"}</h2>
-            <p>{selected ? "Datos de la unidad que llegó y su peso bruto." : "Busca la carga por proveedor, residuo, número de agenda o notas."}</p>
+            <h2 id="fuel-entry-title">{selected ? `Llegada · ${scheduleFolio(selected.id)}` : "Registrar llegada"}</h2>
+            <p>{selected ? "Datos de la unidad que llegó. El manifiesto se revisa en físico." : "Busca la carga por folio, proveedor, material o notas."}</p>
           </div>
           <button className="icon-button close-modal" onClick={onClose} disabled={busy} aria-label="Cerrar"><X size={20} /></button>
         </div>
@@ -164,7 +174,7 @@ export function EntryModal({
                   value={query}
                   onChange={(e) => { setQuery(e.target.value); keys.reset(); }}
                   onKeyDown={keys.onKeyDown}
-                  placeholder="Proveedor, residuo, #agenda o notas"
+                  placeholder="Folio PRG, proveedor, material o notas"
                   aria-label="Buscar en la agenda"
                   autoFocus
                 />
@@ -184,47 +194,36 @@ export function EntryModal({
               <AgendaList rows={rows} today={today} suppliers={supplierById} products={products} activeId={keys.activeId} onPick={pick} />
             ) : (
               <p className="epp-empty">
-                {agenda.length === 0
-                  ? "No hay recepciones programadas para hoy ni atrasadas. Prográmalas en Programación."
-                  : "Ninguna carga coincide con la búsqueda."}
+                {agenda.length === 0 ? "No hay recepciones programadas para hoy ni atrasadas. Prográmalas o reprográmalas en Programación." : "Ninguna carga coincide con la búsqueda."}
               </p>
             )}
           </div>
         ) : (
           <form className="employee-form" onSubmit={submit}>
             <div className="fuel-pick-summary">
-              <span><small>Agenda</small><strong className="sca-code">#{selected.id}</strong></span>
+              <span><small>Folio</small><strong className="sca-code">{scheduleFolio(selected.id)}</strong></span>
               <span><small>Proveedor</small><strong>{supplier?.business_name ?? "—"}</strong></span>
-              <span><small>Residuo</small><strong>{product?.name ?? "—"}{product?.calorific_value ? ` · ${fmt(product.calorific_value, 0)} cal/g` : ""}</strong></span>
+              <span><small>Material</small><strong>{product?.name ?? "—"}</strong></span>
               <span><small>Programada</small><strong>{selected.scheduled_on === today ? "Hoy" : formatDay(selected.scheduled_on)} · ≈ {fmt(selected.estimated_tons, 1)} t</strong></span>
               {agenda.length > 1 && <button type="button" className="button button-outline sca-push" onClick={back} disabled={busy}><ArrowLeft size={15} /> Cambiar carga</button>}
             </div>
             {selected.notes && <p className="fuel-note">Notas de la agenda: {selected.notes}</p>}
 
-            <fieldset className="fuel-block sca-entry-block">
-              <legend>Unidad</legend>
-              <div className="form-grid">
-                <Field label="Placas" required>
-                  <input className="sca-plate-input" value={form.plates} onChange={(e) => setForm({ ...form, plates: e.target.value.toUpperCase() })} maxLength={20} minLength={3} autoFocus required />
-                </Field>
-                <Field label="Chofer" required><input value={form.driver} onChange={set("driver")} maxLength={120} minLength={2} placeholder="Quien maneja hoy" required /></Field>
-                <Field label="Vehículo"><input value={form.vehicle} onChange={set("vehicle")} maxLength={120} placeholder="Tractocamión con caja seca" /></Field>
-                <Field label="Empresa transportista"><input value={form.carrier} onChange={set("carrier")} maxLength={120} placeholder="Opcional" /></Field>
-              </div>
-              {plateInPlant && <p className="fuel-warn">La unidad {plateInPlant.plates} ya está en planta (ticket {plateInPlant.id}, entró {formatDateTime(plateInPlant.gross_at)}). Captura su salida antes de registrar otra entrada.</p>}
-            </fieldset>
-
-            <div className="fuel-weights">
-              <Field label="Folio del manifiesto" required><input value={form.manifest_folio} onChange={(e) => setForm({ ...form, manifest_folio: e.target.value.toUpperCase() })} maxLength={40} placeholder="04/2026" required /></Field>
-              <Field label="Peso bruto (kg)" required><input className="fuel-weight-input" inputMode="decimal" value={form.gross_kg} onChange={set("gross_kg")} placeholder="0" required /></Field>
-              <Field label="Destino"><input value={form.destination} onChange={set("destination")} maxLength={120} /></Field>
-              <Field label="Observaciones"><input value={form.notes} onChange={set("notes")} maxLength={300} /></Field>
+            <div className="form-grid">
+              <Field label="Placas" required>
+                <input className="sca-plate-input" value={form.plates} onChange={(e) => setForm({ ...form, plates: e.target.value.toUpperCase() })} maxLength={20} autoFocus required />
+              </Field>
+              <Field label="Chofer" required><input value={form.driver} onChange={set("driver")} maxLength={120} placeholder="Quien maneja hoy" required /></Field>
+              <Field label="Vehículo"><input value={form.vehicle} onChange={set("vehicle")} maxLength={120} placeholder="Tractocamión con caja seca" /></Field>
+              <Field label="Empresa transportista"><input value={form.carrier} onChange={set("carrier")} maxLength={120} placeholder="Opcional" /></Field>
+              <div className="fuel-span-3"><Field label="Observaciones"><input value={form.notes} onChange={set("notes")} maxLength={300} placeholder="Opcional" /></Field></div>
             </div>
+            {plateInPlant && <p className="fuel-warn">La unidad {plateInPlant.plates} ya está en planta ({ticketFolio(plateInPlant.id)}, llegó {formatDateTime(plateInPlant.gross_at)}). Termina su ticket antes de registrar otra llegada.</p>}
 
             {error && <p className="inline-error" role="alert">{error}</p>}
             <div className="modal-actions">
               <button type="button" className="button button-neutral" onClick={onClose} disabled={busy}>Cancelar</button>
-              <button type="submit" className="button button-gold" disabled={busy || Boolean(plateInPlant)}><Scale size={17} /> {busy ? <BusyLabel>Registrando…</BusyLabel> : "Registrar entrada"}</button>
+              <button type="submit" className="button button-gold" disabled={busy || Boolean(plateInPlant)}><Truck size={17} /> {busy ? <BusyLabel>Registrando…</BusyLabel> : "Registrar llegada"}</button>
             </div>
           </form>
         )}
@@ -234,8 +233,164 @@ export function EntryModal({
 }
 
 // ---------------------------------------------------------------------------
-// Báscula · Capturar salida (tara)
-// Las unidades salen en cualquier orden: se busca por placa, se revisan los datos de la carga y se captura la tara.
+// Descarga: se revisa la carga y se marca el tipo de valor (se cobra, se paga o valor cero).
+// Si los valores no son adecuados y requiere mano de obra, se ofrece valor cero; si el proveedor
+// no acepta, se rechaza con motivo obligatorio.
+// ---------------------------------------------------------------------------
+const SCHEMES: CommercialScheme[] = ["cobro", "pago", "valor_cero"];
+
+export function DischargeModal({
+  reception,
+  product,
+  onClose,
+  onSaved,
+}: {
+  reception: FuelReception;
+  product: FuelProduct | undefined;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const { session } = useAuth();
+  const notify = useNotify();
+  const material = product?.material_code ? MATERIAL_BY_CODE.get(product.material_code) : undefined;
+  const hazardous = Boolean(material?.hazardous);
+  const [mode, setMode] = useState<"accept" | "reject">("accept");
+  const [scheme, setScheme] = useState<CommercialScheme | null>(hazardous ? "cobro" : null);
+  const [rate, setRate] = useState("");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const rateValue = parseNumber(rate);
+  const doubtful = product?.validation_level === "amarillo";
+
+  async function send(body: object, title: string, detail: string) {
+    if (!session) return;
+    setBusy(true);
+    setError("");
+    try {
+      await requestApi(session, `/api/fuels/receptions/${reception.id}`, { method: "PATCH", body: JSON.stringify(body) });
+      notify("success", title, detail);
+      await onSaved();
+      onClose();
+    } catch (err) {
+      setError(describeError(err, "No se pudo guardar."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function accept(event: FormEvent) {
+    event.preventDefault();
+    if (!scheme) {
+      setError("Marca el tipo de valor: se cobra, se paga o valor cero.");
+      return;
+    }
+    if (hazardous && (rateValue === null || rateValue < HAZARDOUS_RATE.min || rateValue > HAZARDOUS_RATE.max)) {
+      setError(`Los residuos peligrosos se cobran entre ${money(HAZARDOUS_RATE.min)} y ${money(HAZARDOUS_RATE.max)} por tonelada.`);
+      return;
+    }
+    if (rate.trim() && (rateValue === null || rateValue < 0)) {
+      setError("La tarifa por tonelada no es válida.");
+      return;
+    }
+    void send(
+      { action: "discharge", scheme, rate_per_ton: scheme === "valor_cero" ? 0 : rateValue },
+      `Descarga autorizada · ${reception.plates}`,
+      `${SCHEME_LABELS[scheme]}${scheme !== "valor_cero" && rateValue ? ` · ${money(rateValue)}/t` : ""}. Al terminar, captura el ticket en Báscula.`,
+    );
+  }
+
+  function reject(event: FormEvent) {
+    event.preventDefault();
+    if (reason.trim().length < 5) {
+      setError("Escribe el motivo del rechazo (al menos 5 caracteres).");
+      return;
+    }
+    void send({ action: "reject", reason: reason.trim() }, `Carga rechazada · ${reception.plates}`, "La unidad sale sin descargar. Quedó en la bitácora con su motivo.");
+  }
+
+  return (
+    <Backdrop busy={busy} onClose={onClose}>
+      <section className="modal modal-form sca-flow-modal" role="dialog" aria-modal="true" aria-labelledby="fuel-discharge-title">
+        <div className="modal-header">
+          <div className="modal-heading-icon">{mode === "accept" ? <PackageCheck size={19} /> : <Ban size={19} />}</div>
+          <div>
+            <h2 id="fuel-discharge-title">{mode === "accept" ? "Descarga" : "Rechazar carga"} · {reception.plates}</h2>
+            <p>{reception.generator_name} · {reception.product_name} · {ticketFolio(reception.id)}</p>
+          </div>
+          <button className="icon-button close-modal" onClick={onClose} disabled={busy} aria-label="Cerrar"><X size={20} /></button>
+        </div>
+
+        {mode === "accept" ? (
+          <form className="employee-form" onSubmit={accept}>
+            {product && product.validation_level !== "pendiente" && (
+              <div className="sca-quality">
+                <span className={`fuel-level fuel-level-${product.validation_level}`}>Validación {VALIDATION_LABELS[product.validation_level].toLowerCase()}</span>
+                {QUALITY_PARAMS.map((param) => (
+                  <span key={param.key}><small>{param.short}</small><strong>{fmt(product[param.field], param.decimals)} {param.unit}</strong></span>
+                ))}
+              </div>
+            )}
+            <p className={doubtful ? "fuel-warn" : "fuel-note"}>
+              Revisa la carga. Si los valores no son adecuados y se necesita mano de obra, ofrece pasarla a <strong>valor cero</strong>: si el proveedor acepta, se descarga; si no, recházala.
+            </p>
+
+            <fieldset className="sca-schemes">
+              <legend>Tipo de valor <span className="required-mark">*</span></legend>
+              {SCHEMES.map((key) => {
+                const locked = hazardous && key !== "cobro";
+                return (
+                  <label key={key} className={`sca-scheme${scheme === key ? " checked" : ""}${locked ? " locked" : ""}`}>
+                    <input type="radio" name="scheme" checked={scheme === key} disabled={locked} onChange={() => { setScheme(key); setError(""); }} />
+                    <span className="sca-scheme-box" aria-hidden="true">{scheme === key && <Check size={14} />}</span>
+                    <span>
+                      <strong>{SCHEME_LABELS[key]}</strong>
+                      <small>{locked ? "No aplica a residuos peligrosos" : SCHEME_HINTS[key]}</small>
+                    </span>
+                  </label>
+                );
+              })}
+            </fieldset>
+
+            {scheme && scheme !== "valor_cero" && (
+              <div className="form-grid">
+                <Field label={hazardous ? `Tarifa por tonelada (${money(HAZARDOUS_RATE.min)} a ${money(HAZARDOUS_RATE.max)})` : "Tarifa por tonelada (opcional)"} required={hazardous}>
+                  <input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder={hazardous ? "1200" : "0.00"} />
+                </Field>
+              </div>
+            )}
+            {hazardous && <p className="fuel-warn"><CircleDollarSign size={14} /> Residuo peligroso: siempre se cobra, entre {money(HAZARDOUS_RATE.min)} y {money(HAZARDOUS_RATE.max)} por tonelada.</p>}
+
+            {error && <p className="inline-error" role="alert">{error}</p>}
+            <div className="modal-actions">
+              <button type="button" className="button button-danger-outline sca-push-left" onClick={() => { setMode("reject"); setError(""); }} disabled={busy}><Ban size={16} /> Rechazar</button>
+              <button type="button" className="button button-neutral" onClick={onClose} disabled={busy}>Cancelar</button>
+              <button type="submit" className="button button-gold" disabled={busy || !scheme}><PackageCheck size={17} /> {busy ? <BusyLabel>Guardando…</BusyLabel> : "Aceptar descarga"}</button>
+            </div>
+          </form>
+        ) : (
+          <form className="employee-form" onSubmit={reject}>
+            <p className="fuel-warn">La unidad sale sin descargar. El rechazo queda en la bitácora y la carga programada queda como rechazada.</p>
+            <label className="field">
+              <span className="field-label">Motivo del rechazo<span className="required-mark"> *</span></span>
+              <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} rows={4} placeholder="Valores fuera de estándar y el proveedor no aceptó valor cero, material contaminado, carga distinta a lo programado…" required autoFocus />
+            </label>
+            {error && <p className="inline-error" role="alert">{error}</p>}
+            <div className="modal-actions">
+              <button type="button" className="button button-neutral sca-push-left" onClick={() => { setMode("accept"); setError(""); }} disabled={busy}><ArrowLeft size={15} /> Volver</button>
+              <button type="submit" className="button button-danger" disabled={busy || reason.trim().length < 5}><Ban size={16} /> {busy ? <BusyLabel>Rechazando…</BusyLabel> : "Rechazar carga"}</button>
+            </div>
+          </form>
+        )}
+      </section>
+    </Backdrop>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Báscula · ticket de báscula
+// Las unidades salen en cualquier orden: se busca por placa y se capturan TOTAL (camión cargado)
+// y TARA (camión vacío) del ticket. NETO = TOTAL − TARA: lo que ingresó a planta.
 // ---------------------------------------------------------------------------
 export function ExitModal({
   reception,
@@ -252,23 +407,26 @@ export function ExitModal({
 }) {
   const { session } = useAuth();
   const notify = useNotify();
-  const inPlant = useMemo(() => receptions.filter((row) => row.status === "en_planta"), [receptions]);
-  const [ticketId, setTicketId] = useState<number | null>(reception?.id ?? (inPlant.length === 1 ? inPlant[0]!.id : null));
+  const ready = useMemo(() => receptions.filter((row) => row.status === "descargado"), [receptions]);
+  const [ticketId, setTicketId] = useState<number | null>(reception?.id ?? (ready.length === 1 ? ready[0]!.id : null));
   const [plate, setPlate] = useState("");
+  const [gross, setGross] = useState("");
   const [tare, setTare] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const plateRef = useRef<HTMLInputElement>(null);
 
-  const current = inPlant.find((row) => row.id === ticketId) ?? (reception && reception.id === ticketId ? reception : null);
-  const matches = useMemo(() => matchPlates(inPlant, plate), [inPlant, plate]);
+  const current = ready.find((row) => row.id === ticketId) ?? (reception && reception.id === ticketId ? reception : null);
+  const matches = useMemo(() => matchPlates(ready, plate), [ready, plate]);
   const keys = useListKeys(matches, (row) => choose(row));
+  const grossKg = parseNumber(gross);
   const tareKg = parseNumber(tare);
-  const net = current && tareKg !== null ? current.gross_kg - tareKg : null;
+  const net = grossKg !== null && tareKg !== null ? grossKg - tareKg : null;
 
   function choose(row: FuelReception) {
     setTicketId(row.id);
+    setGross("");
     setTare("");
     setConfirmed(false);
     setError("");
@@ -282,19 +440,32 @@ export function ExitModal({
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!session || !current) return;
+    if (!grossKg || grossKg <= 0 || grossKg > 80_000) {
+      setError("Captura el TOTAL del ticket (camión cargado), máximo 80,000 kg.");
+      return;
+    }
     if (!tareKg || tareKg <= 0 || net === null || net <= 0) {
-      setError("La tara debe ser mayor que cero y menor que el peso bruto.");
+      setError("La TARA debe ser mayor que cero y menor que el total.");
       return;
     }
     setBusy(true);
     setError("");
     try {
-      const result = await requestApi<{ id: number; net_kg: number }>(session, `/api/fuels/receptions/${current.id}`, {
+      const result = await requestApi<{ id: number; net_kg: number; subtotal: number | null }>(session, `/api/fuels/receptions/${current.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ action: "exit", tare_kg: tareKg }),
+        body: JSON.stringify({ action: "exit", gross_kg: grossKg, tare_kg: tareKg }),
       });
-      const closed: FuelReception = { ...current, status: "cerrado", tare_kg: tareKg, net_kg: result.net_kg, tare_at: new Date().toISOString(), received_on: today };
-      notify("success", `Salida de ${current.plates} · ticket ${current.id} cerrado`, `Neto ${fmt(result.net_kg, 0)} kg (${fmt(result.net_kg / 1000, 3)} t). Ya puedes imprimir el certificado.`);
+      const closed: FuelReception = {
+        ...current,
+        status: "cerrado",
+        gross_kg: grossKg,
+        tare_kg: tareKg,
+        net_kg: result.net_kg,
+        subtotal: result.subtotal,
+        tare_at: new Date().toISOString(),
+        received_on: today,
+      };
+      notify("success", `${ticketFolio(current.id)} cerrado · ${current.plates}`, `Neto ${fmt(result.net_kg, 0)} kg (${fmt(result.net_kg / 1000, 3)} t). Ya puedes imprimir el certificado.`);
       await onClosed(closed);
     } catch (err) {
       setError(describeError(err, "No se pudo cerrar el ticket."));
@@ -309,8 +480,8 @@ export function ExitModal({
         <div className="modal-header">
           <div className="modal-heading-icon"><Lock size={19} /></div>
           <div>
-            <h2 id="fuel-exit-title">{current ? `Salida · ${current.plates}` : "Capturar salida"}</h2>
-            <p>{current ? `Ticket ${current.id} · manifiesto ${current.manifest_folio}` : "Escribe la placa de la unidad que va a salir."}</p>
+            <h2 id="fuel-exit-title">{current ? `Báscula · ${current.plates}` : "Capturar ticket de báscula"}</h2>
+            <p>{current ? `${ticketFolio(current.id)} · ${current.generator_name}` : "Escribe la placa de la unidad descargada."}</p>
           </div>
           <button className="icon-button close-modal" onClick={onClose} disabled={busy} aria-label="Cerrar"><X size={20} /></button>
         </div>
@@ -332,9 +503,7 @@ export function ExitModal({
               {plate && <button type="button" onClick={() => { setPlate(""); plateRef.current?.focus(); }} aria-label="Limpiar placa"><X size={14} /></button>}
             </label>
             <p className="sca-search-meta">
-              {inPlant.length === 0
-                ? "No hay unidades en planta."
-                : `${matches.length} de ${inPlant.length} ${inPlant.length === 1 ? "unidad en planta" : "unidades en planta"} · Enter para elegir`}
+              {ready.length === 0 ? "No hay unidades descargadas esperando báscula." : `${matches.length} de ${ready.length} ${ready.length === 1 ? "unidad descargada" : "unidades descargadas"} · Enter para elegir`}
             </p>
             {matches.length > 0 ? (
               <ul className="sca-unit-list">
@@ -345,7 +514,7 @@ export function ExitModal({
                 ))}
               </ul>
             ) : (
-              inPlant.length > 0 && <p className="epp-empty">Ninguna unidad en planta tiene la placa «{plate}». Revisa que haya registrado su entrada en Recepción.</p>
+              ready.length > 0 && <p className="epp-empty">Ninguna unidad descargada tiene la placa «{plate}». Revisa que su descarga se haya autorizado.</p>
             )}
           </div>
         ) : (
@@ -353,32 +522,39 @@ export function ExitModal({
             <dl className="sca-load">
               <div><dt>Placas</dt><dd className="sca-code">{current.plates}</dd></div>
               <div><dt>Proveedor</dt><dd>{current.generator_name}</dd></div>
-              <div><dt>Residuo</dt><dd>{current.product_name}</dd></div>
-              <div><dt>Manifiesto</dt><dd>{current.manifest_folio}</dd></div>
+              <div><dt>Material</dt><dd>{current.product_name}</dd></div>
+              <div><dt>Tipo de valor</dt><dd>{current.scheme ? SCHEME_LABELS[current.scheme] : "—"}{current.rate_per_ton ? ` · ${money(current.rate_per_ton)}/t` : ""}</dd></div>
               <div><dt>Chofer</dt><dd>{current.driver}</dd></div>
               <div><dt>Vehículo</dt><dd>{current.vehicle ?? "—"}{current.carrier ? ` · ${current.carrier}` : ""}</dd></div>
-              <div><dt>Entrada</dt><dd>{formatDateTime(current.gross_at)}</dd></div>
-              <div><dt>Ticket</dt><dd className="sca-code">{current.id}</dd></div>
+              <div><dt>Llegada</dt><dd>{formatDateTime(current.gross_at)}</dd></div>
+              <div><dt>Ticket</dt><dd className="sca-code">{ticketFolio(current.id)}</dd></div>
             </dl>
-            <div className="fuel-scale-display">
-              <div><span>Bruto</span><strong>{fmt(current.gross_kg, 0)} kg</strong><small>entrada</small></div>
-              <div><span>Tara</span><strong>{tareKg ? `${fmt(tareKg, 0)} kg` : "—"}</strong><small>ahora</small></div>
-              <div className={net !== null && net <= 0 ? "bad" : "net"}><span>Neto</span><strong>{net !== null ? `${fmt(net, 0)} kg` : "—"}</strong><small>{net !== null && net > 0 ? `${fmt(net / 1000, 3)} t` : ""}</small></div>
-            </div>
-            <div className="form-grid">
-              <Field label="Peso tara (kg)" required>
-                <input className="fuel-weight-input" inputMode="decimal" value={tare} onChange={(e) => setTare(e.target.value)} placeholder="0" autoFocus required />
+            <div className="form-grid fuel-grid-2">
+              <Field label="TOTAL · camión cargado (kg)" required>
+                <input className="fuel-weight-input" inputMode="decimal" value={gross} onChange={(e) => setGross(e.target.value)} placeholder="0" autoFocus required />
               </Field>
+              <Field label="TARA · camión vacío (kg)" required>
+                <input className="fuel-weight-input" inputMode="decimal" value={tare} onChange={(e) => setTare(e.target.value)} placeholder="0" required />
+              </Field>
+            </div>
+            <div className="fuel-scale-display sca-net-display">
+              <div><span>Total</span><strong>{grossKg ? `${fmt(grossKg, 0)} kg` : "—"}</strong><small>camión cargado</small></div>
+              <div><span>Tara</span><strong>{tareKg ? `${fmt(tareKg, 0)} kg` : "—"}</strong><small>camión vacío</small></div>
+              <div className={net !== null && net <= 0 ? "bad" : "net"}>
+                <span>Neto = total − tara</span>
+                <strong>{net !== null ? `${fmt(net, 0)} kg` : "—"}</strong>
+                <small>{net !== null && net > 0 ? `${fmt(net / 1000, 3)} t ingresaron a planta` : "se calcula solo"}</small>
+              </div>
             </div>
             <label className="checkbox-option fuel-confirm">
               <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
-              Cerrar el ticket: después ya no se podrá modificar.
+              Los pesos coinciden con el ticket de báscula. Al cerrar ya no se podrán modificar.
             </label>
             {error && <p className="inline-error" role="alert">{error}</p>}
             <div className="modal-actions">
-              {!reception && inPlant.length > 1 && <button type="button" className="button button-neutral sca-push-left" onClick={back} disabled={busy}><ArrowLeft size={15} /> Otra placa</button>}
+              {!reception && ready.length > 1 && <button type="button" className="button button-neutral sca-push-left" onClick={back} disabled={busy}><ArrowLeft size={15} /> Otra placa</button>}
               <button type="button" className="button button-neutral" onClick={onClose} disabled={busy}>Cancelar</button>
-              <button type="submit" className="button button-gold" disabled={busy || !confirmed || !net || net <= 0}><Lock size={17} /> {busy ? <BusyLabel>Cerrando…</BusyLabel> : "Capturar salida (tara)"}</button>
+              <button type="submit" className="button button-gold" disabled={busy || !confirmed || !net || net <= 0}><Lock size={17} /> {busy ? <BusyLabel>Cerrando…</BusyLabel> : "Cerrar ticket"}</button>
             </div>
           </form>
         )}

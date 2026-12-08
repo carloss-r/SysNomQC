@@ -1,8 +1,8 @@
 "use client";
 
-import { CalendarClock, ChevronRight, Truck } from "lucide-react";
+import { CalendarClock, ChevronRight, History, Truck } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
-import { fmt, plantDayOf, plateKey, type FuelProduct, type FuelReception, type FuelSchedule, type FuelSupplier } from "@/lib/fuels";
+import { fmt, plantDayOf, plateKey, scheduleFolio, SCHEME_LABELS, ticketFolio, type FuelProduct, type FuelReception, type FuelSchedule, type FuelSupplier } from "@/lib/fuels";
 import { addDays, formatDay, formatTime } from "./format";
 
 // ---------------------------------------------------------------------------
@@ -19,7 +19,7 @@ export function matchesAll(haystack: string, query: string) {
   const words = searchKey(query).split(/\s+/).filter(Boolean);
   if (!words.length) return true;
   const text = searchKey(haystack);
-  return words.every((word) => text.includes(word.replace(/^#/, "")));
+  return words.every((word) => text.includes(word));
 }
 
 export type AgendaFilter = "todas" | "hoy" | "atrasadas";
@@ -40,7 +40,7 @@ export function filterAgenda(
       const supplier = suppliers.get(row.supplier_id);
       const product = products.get(row.product_id);
       return matchesAll(
-        [row.id, `#${row.id}`, supplier?.business_name, supplier?.rfc, product?.name, formatDay(row.scheduled_on), fmt(row.estimated_tons, 1), row.notes, row.created_by_name].join(" "),
+        [scheduleFolio(row.id), row.id, supplier?.business_name, supplier?.rfc, product?.name, formatDay(row.scheduled_on), fmt(row.estimated_tons, 1), row.notes, row.created_by_name].join(" "),
         query,
       );
     })
@@ -101,11 +101,16 @@ export function AgendaList({
               onClick={() => onPick(row)}
               data-agenda-id={row.id}
             >
-              <span className="sca-agenda-no" title="Número de agenda">#{row.id}</span>
+              <span className="sca-agenda-no" title="Folio de programación">{scheduleFolio(row.id)}</span>
               <span className="sca-agenda-text">
                 <span className="sca-agenda-meta">
                   <span className={`sca-agenda-day${late ? " late" : ""}`}><CalendarClock size={13} /> {late ? `Atrasada · ${formatDay(row.scheduled_on)}` : "Hoy"}</span>
                   <span>≈ {fmt(row.estimated_tons, 1)} t</span>
+                  {row.original_date && (
+                    <span className="sca-agenda-moved" title={row.reschedule_note ?? undefined}>
+                      <History size={12} /> Reprogramada (original {formatDay(row.original_date)})
+                    </span>
+                  )}
                   {row.created_by_name && <span className="hide-phone">Programó {row.created_by_name}</span>}
                 </span>
                 {row.notes && <small>{row.notes}</small>}
@@ -125,6 +130,9 @@ export const AGENDA_FILTERS: { key: AgendaFilter; label: string }[] = [
   { key: "atrasadas", label: "Atrasadas" },
 ];
 
+/** Ticket abierto: la unidad sigue en planta (por descargar o esperando báscula). */
+export const isOpenTicket = (row: Pick<FuelReception, "status">) => row.status === "en_planta" || row.status === "descargado";
+
 /** Unidades en planta cuya placa coincide (sin importar espacios ni guiones). Con la placa vacía, todas. */
 export function matchPlates(inPlant: FuelReception[], plate: string) {
   const key = plateKey(plate);
@@ -141,10 +149,11 @@ export function InPlantCard({ row, today, active, onPick, action }: { row: FuelR
       <span className="sca-plate" aria-label={`Placas ${row.plates}`}><Truck size={15} aria-hidden="true" /> {row.plates}</span>
       <span className="sca-unit-text">
         <strong>{row.generator_name}</strong>
-        <small>{row.product_name} · manifiesto {row.manifest_folio} · ticket {row.id}</small>
+        <small>{row.product_name} · {ticketFolio(row.id)}{row.schedule_id ? ` · ${scheduleFolio(row.schedule_id)}` : ""}</small>
         <small>
-          {row.driver} · bruto {fmt(row.gross_kg, 0)} kg · entró {formatTime(row.gross_at)}
+          {row.driver}{row.vehicle ? ` · ${row.vehicle}` : ""} · llegó {formatTime(row.gross_at)}
           {day !== today ? ` del ${formatDay(day)}` : ""}
+          {row.scheme ? ` · ${SCHEME_LABELS[row.scheme]}${row.rate_per_ton ? ` $${fmt(row.rate_per_ton, 0)}/t` : ""}` : ""}
         </small>
       </span>
       {action}

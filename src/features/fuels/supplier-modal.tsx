@@ -1,20 +1,17 @@
 "use client";
 
-import { Building2, FileUp, Flame, Plus, Save, ShieldCheck, Trash2, X } from "lucide-react";
+import { Building2, FileUp, Flame, Save, ShieldCheck, TriangleAlert, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { describeError, requestApi } from "@/lib/api-client";
-import { RFC_PATTERN, VALIDATION_LABELS, type FuelSupplier, type ValidationLevel } from "@/lib/fuels";
+import { HAZARDOUS_RATE, MATERIAL_CATEGORIES, materialLabel, RFC_PATTERN, VALIDATION_LABELS, type FuelSupplier, type ValidationLevel } from "@/lib/fuels";
 import { useAuth } from "@/features/auth/auth-provider";
 import { Field } from "@/shared/ui/field";
 import { useNotify } from "@/shared/ui/notice-provider";
 import { permitFileProblem, removePermit, uploadPermit } from "./permits";
 import { BusyLabel } from "@/shared/ui/loading";
 
-type ProductDraft = { key: string; id: number | null; name: string; description: string; level: ValidationLevel | null };
-
-let counter = 0;
-const draftKey = () => `p${(counter += 1)}`;
-const emptyProduct = (): ProductDraft => ({ key: draftKey(), id: null, name: "", description: "", level: null });
+/** Material marcado del catálogo (por código), con su descripción y su última validación. */
+type ProductDraft = { id: number | null; description: string; level: ValidationLevel | null };
 
 export function SupplierModal({ supplier, onClose, onSaved }: { supplier: FuelSupplier | null; onClose: () => void; onSaved: () => Promise<void> }) {
   const { session } = useAuth();
@@ -32,20 +29,33 @@ export function SupplierModal({ supplier, onClose, onSaved }: { supplier: FuelSu
     status: supplier?.status ?? ("aprobado" as const),
     status_note: supplier?.status_note ?? "",
   });
-  const [products, setProducts] = useState<ProductDraft[]>(() =>
-    supplier?.products.filter((item) => item.active).length
-      ? supplier.products
-          .filter((item) => item.active)
-          .map((item) => ({ key: draftKey(), id: item.id, name: item.name, description: item.description ?? "", level: item.validation_level }))
-      : [emptyProduct()],
+  const [products, setProducts] = useState<Record<string, ProductDraft>>(() =>
+    Object.fromEntries(
+      (supplier?.products ?? [])
+        .filter((item) => item.active && item.material_code)
+        .map((item) => [item.material_code!, { id: item.id, description: item.description ?? "", level: item.validation_level }]),
+    ),
   );
+  // Residuos capturados antes del catálogo (texto libre): al guardar se desactivan si no se eligen en el catálogo.
+  const legacy = (supplier?.products ?? []).filter((item) => item.active && !item.material_code);
+  const chosen = Object.keys(products);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const set = (key: keyof typeof form) => (value: string) => setForm((current) => ({ ...current, [key]: value }));
-  const setProduct = (key: string, field: "name" | "description", value: string) =>
-    setProducts((current) => current.map((row) => (row.key === key ? { ...row, [field]: value } : row)));
+  function toggleMaterial(code: string) {
+    setProducts((current) => {
+      if (current[code]) {
+        const next = { ...current };
+        delete next[code];
+        return next;
+      }
+      const previous = supplier?.products.find((item) => item.material_code === code);
+      return { ...current, [code]: { id: previous?.id ?? null, description: previous?.description ?? "", level: previous?.validation_level ?? null } };
+    });
+  }
+  const setDescription = (code: string, value: string) => setProducts((current) => ({ ...current, [code]: { ...current[code]!, description: value } }));
 
   function pickFile(next: File | null) {
     if (!next) return;
@@ -73,15 +83,9 @@ export function SupplierModal({ supplier, onClose, onSaved }: { supplier: FuelSu
       setError("Adjunta el PDF del permiso SEMARNAT.");
       return;
     }
-    const names = products.map((row) => row.name.trim().toUpperCase());
-    if (names.some((name) => name.length < 2)) {
+    if (chosen.length === 0) {
       setTab("products");
-      setError("Escribe el nombre de cada residuo o producto (mínimo 2 letras).");
-      return;
-    }
-    if (new Set(names).size !== names.length) {
-      setTab("products");
-      setError("Hay residuos repetidos en la lista.");
+      setError("Marca al menos un material del catálogo.");
       return;
     }
 
@@ -95,15 +99,15 @@ export function SupplierModal({ supplier, onClose, onSaved }: { supplier: FuelSu
           ...form,
           rfc,
           permit_path: uploaded ?? supplier?.permit_path ?? null,
-          products: products.map((row) => ({ id: row.id, name: row.name.trim(), description: row.description.trim() || null })),
+          products: chosen.map((code) => ({ id: products[code]!.id, material: code, description: products[code]!.description.trim() || null })),
         }),
       });
       if (uploaded && supplier?.permit_path) void removePermit(supplier.permit_path);
-      const fresh = products.filter((row) => row.level === null || row.level === "pendiente").length;
+      const fresh = chosen.filter((code) => products[code]!.level === null || products[code]!.level === "pendiente").length;
       notify(
         "success",
         supplier ? "Proveedor actualizado" : "Proveedor registrado",
-        fresh ? `${form.business_name.trim()} quedó guardado. ${fresh === 1 ? "Falta validar 1 residuo" : `Faltan validar ${fresh} residuos`} en Validación.` : `${form.business_name.trim()} quedó guardado.`,
+        fresh ? `${form.business_name.trim()} quedó guardado. ${fresh === 1 ? "Falta validar 1 material" : `Faltan validar ${fresh} materiales`} en Validación.` : `${form.business_name.trim()} quedó guardado.`,
       );
       await onSaved();
       onClose();
@@ -122,7 +126,7 @@ export function SupplierModal({ supplier, onClose, onSaved }: { supplier: FuelSu
           <div className="modal-heading-icon"><ShieldCheck size={19} /></div>
           <div>
             <h2 id="fuel-supplier-title">{supplier ? "Editar proveedor" : "Alta de proveedor"}</h2>
-            <p>Registra los residuos o productos para quema; su análisis se captura y dictamina en Validación.</p>
+            <p>Marca los materiales del catálogo estándar que entrega; su análisis se captura y dictamina en Validación.</p>
           </div>
           <button className="icon-button close-modal" onClick={onClose} disabled={busy} aria-label="Cerrar"><X size={20} /></button>
         </div>
@@ -132,7 +136,7 @@ export function SupplierModal({ supplier, onClose, onSaved }: { supplier: FuelSu
               <Building2 size={14} /> Datos corporativos
             </button>
             <button type="button" role="tab" aria-selected={tab === "products"} className={`site-tab${tab === "products" ? " active" : ""}`} onClick={() => setTab("products")}>
-              <Flame size={14} /> Residuos para quema ({products.length})
+              <Flame size={14} /> Materiales ({chosen.length})
             </button>
           </div>
 
@@ -167,26 +171,46 @@ export function SupplierModal({ supplier, onClose, onSaved }: { supplier: FuelSu
             </div>
           ) : (
             <div className="fuel-quality">
-              <p className="field-hint">Agrega cada residuo o producto que este proveedor entregará para quema. Después, en Validación, se capturan azufre, cloro, poder calorífico y humedad de cada uno.</p>
-              {products.map((row) => (
-                <div key={row.key} className="fuel-product fuel-product-simple">
-                  <Field label="Residuo / producto" required>
-                    <input value={row.name} onChange={(e) => setProduct(row.key, "name", e.target.value)} maxLength={120} placeholder="Llantas trituradas, plástico no reciclable…" />
-                  </Field>
-                  <Field label="Descripción">
-                    <input value={row.description} onChange={(e) => setProduct(row.key, "description", e.target.value)} maxLength={300} placeholder="Origen, presentación, tamaño de partícula…" />
-                  </Field>
-                  <span className="fuel-product-validation">
-                    <span className={`fuel-level fuel-level-${row.level && row.level !== "pendiente" ? row.level : "sin_datos"}`}>{VALIDATION_LABELS[row.level ?? "pendiente"]}</span>
-                  </span>
-                  <button type="button" className="icon-button fuel-product-remove" onClick={() => setProducts((current) => current.filter((item) => item.key !== row.key))} disabled={products.length === 1} aria-label={`Quitar ${row.name || "residuo"}`}>
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              ))}
-              <button type="button" className="button button-outline" onClick={() => setProducts((current) => [...current, emptyProduct()])} disabled={products.length >= 30}>
-                <Plus size={16} /> Agregar residuo
-              </button>
+              <p className="field-hint">Catálogo estándar para todos los proveedores. Marca lo que entrega este proveedor; después, en Validación, se capturan azufre, cloro, poder calorífico y humedad de cada material.</p>
+              <div className="sca-materials">
+                {MATERIAL_CATEGORIES.map((group) => (
+                  <fieldset key={group.category} className="sca-material-group">
+                    <legend>{group.category}</legend>
+                    {group.items.map((item) => {
+                      const draft = products[item.code];
+                      return (
+                        <div key={item.code} className={`sca-material${draft ? " checked" : ""}`}>
+                          <label className="checkbox-option">
+                            <input type="checkbox" checked={Boolean(draft)} onChange={() => toggleMaterial(item.code)} />
+                            <span>{item.name}</span>
+                            {draft?.level && (
+                              <span className={`fuel-level fuel-level-${draft.level !== "pendiente" ? draft.level : "sin_datos"}`}>{VALIDATION_LABELS[draft.level]}</span>
+                            )}
+                          </label>
+                          {item.hazardous && (
+                            <small className="sca-material-warn"><TriangleAlert size={12} /> Siempre se cobra: ${HAZARDOUS_RATE.min.toLocaleString("es-MX")} a ${HAZARDOUS_RATE.max.toLocaleString("es-MX")} por tonelada</small>
+                          )}
+                          {draft && (
+                            <input
+                              className="sca-material-desc"
+                              value={draft.description}
+                              onChange={(e) => setDescription(item.code, e.target.value)}
+                              maxLength={300}
+                              placeholder="Descripción (opcional): presentación, origen…"
+                              aria-label={`Descripción de ${materialLabel(item)}`}
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </fieldset>
+                ))}
+              </div>
+              {legacy.length > 0 && (
+                <p className="fuel-warn">
+                  Residuos capturados antes del catálogo: {legacy.map((item) => item.name).join(", ")}. Al guardar quedan inactivos; marca su equivalente del catálogo.
+                </p>
+              )}
             </div>
           )}
 

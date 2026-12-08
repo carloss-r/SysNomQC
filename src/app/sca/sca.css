@@ -620,3 +620,51 @@
   .sca-unit .epp-actions { width: 100%; }
   .sca-unit .epp-actions .button { flex: 1; min-height: 44px; }
 }
+
+/* ---- Estatus nuevos del flujo ---- */
+.fuel-sched-descargado { color: var(--blue-text); border-color: var(--blue-line); background: var(--blue-bg); }
+.fuel-sched-rechazado { color: var(--red-text); border-color: var(--red-line); background: var(--red-bg); }
+.sca-moved, .sca-agenda-moved { display: inline-flex; align-items: center; gap: 4px; color: var(--gold-text); font-size: 11.5px; font-weight: 500; }
+
+/* ---- Folio de programación ---- */
+:root[data-system="sca"] .sca-folio-dialog { text-align: center; }
+.sca-folio-kicker { margin: 0 0 4px !important; color: var(--muted) !important; font-size: 12px !important; letter-spacing: .06em; text-transform: uppercase; }
+:root[data-system="sca"] .sca-folio-dialog h2.sca-folio-code { margin: 0 0 12px; color: var(--sca-accent-text); font-family: var(--font-mono); font-size: 30px; font-weight: 700; letter-spacing: .06em; }
+.sca-folio-dialog .modal-actions { justify-content: center; }
+.sca-agenda-no { min-width: 104px; font-size: 13px; }
+
+/* ---- Catálogo de materiales (alta de proveedor) ---- */
+.sca-materials { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-top: 10px; }
+.sca-material-group { display: grid; align-content: start; gap: 6px; margin: 0; padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.sca-material-group legend { padding: 0 6px; color: var(--sca-accent-text, var(--brand-text)); font-size: 12px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
+.sca-material { display: grid; gap: 6px; padding: 6px 8px; border-radius: 8px; }
+.sca-material.checked { background: var(--sca-accent-soft, var(--green-bg)); }
+.sca-material .checkbox-option { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13.5px; }
+.sca-material .checkbox-option .fuel-level { margin-left: auto; }
+.sca-material-desc { width: 100%; min-height: 34px; padding: 6px 9px; border: 1px solid var(--line-strong); border-radius: 7px; color: var(--ink); background: var(--surface); font: inherit; font-size: 12.5px; }
+.sca-material-warn { display: inline-flex; align-items: center; gap: 4px; color: var(--red-text); font-size: 11.5px; }
+
+/* ---- Descarga: valores de la validación y tipo de valor ---- */
+.sca-quality { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-bottom: 4px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.sca-quality > span:not(.fuel-level) { display: grid; gap: 1px; }
+.sca-quality small { color: var(--muted); font-size: 11px; }
+.sca-quality strong { color: var(--ink); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.sca-schemes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 14px 0; padding: 0; border: 0; }
+.sca-schemes legend { margin-bottom: 8px; color: var(--ink); font-size: 13px; font-weight: 600; }
+.sca-scheme { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); cursor: pointer; }
+.sca-scheme input { position: absolute; opacity: 0; pointer-events: none; }
+.sca-scheme-box { display: grid; flex: none; width: 20px; height: 20px; place-items: center; margin-top: 1px; border: 1.5px solid var(--line-strong); border-radius: 5px; color: #fff; background: var(--surface); }
+.sca-scheme > span:last-child { display: grid; gap: 2px; }
+.sca-scheme strong { color: var(--ink); font-size: 13.5px; }
+.sca-scheme small { color: var(--muted); font-size: 12px; line-height: 1.35; }
+.sca-scheme.checked { border-color: var(--sca-accent); box-shadow: 0 0 0 1px var(--sca-accent); background: var(--sca-accent-soft); }
+.sca-scheme.checked .sca-scheme-box { border-color: var(--sca-accent); background: var(--sca-accent); }
+.sca-scheme:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sca-scheme.locked { cursor: not-allowed; opacity: .5; }
+.fuel-warn svg { vertical-align: -2px; }
+.sca-net-display { margin-top: 14px; }
+
+@media (max-width: 700px) {
+  .sca-schemes { grid-template-columns: 1fr; }
+  .sca-materials { grid-template-columns: 1fr; }
+}
