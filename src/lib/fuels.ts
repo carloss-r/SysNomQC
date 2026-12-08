@@ -29,11 +29,12 @@ export type SemaphoreLevel = "verde" | "amarillo" | "rojo" | "sin_datos";
 export type CommercialScheme = "cobro" | "pago" | "valor_cero";
 export type ScheduleStatus = "programado" | "en_planta" | "recibido" | "rechazado" | "cancelado";
 /**
- * en_planta: llegó (Recepción) y espera la decisión de descarga.
- * descargado: se aceptó la descarga con su tipo de valor; espera el ticket de báscula.
- * cerrado: báscula capturó total y tara. rechazado: no se descargó (motivo obligatorio).
+ * en_planta: llegó (Recepción) y espera la validación de la carga.
+ * validado: carga analizada y con tipo de valor; espera la descarga.
+ * descargado: ya se descargó; espera el ticket de báscula.
+ * cerrado: báscula capturó total y tara (fin). rechazado: no se descargó (motivo obligatorio).
  */
-export type ReceptionStatus = "en_planta" | "descargado" | "cerrado" | "rechazado" | "cancelado";
+export type ReceptionStatus = "en_planta" | "validado" | "descargado" | "cerrado" | "rechazado" | "cancelado";
 
 export const SCHEME_LABELS: Record<CommercialScheme, string> = { cobro: "Se cobra", pago: "Se paga", valor_cero: "Valor cero" };
 export const SCHEME_HINTS: Record<CommercialScheme, string> = {
@@ -49,7 +50,8 @@ export const SCHEDULE_STATUS_LABELS: Record<ScheduleStatus, string> = {
   cancelado: "Cancelado",
 };
 export const RECEPTION_STATUS_LABELS: Record<ReceptionStatus, string> = {
-  en_planta: "Por descargar",
+  en_planta: "Por validar",
+  validado: "Por descargar",
   descargado: "Espera báscula",
   cerrado: "Cerrado",
   rechazado: "Rechazado",
@@ -87,6 +89,14 @@ export const MATERIAL_CATEGORIES = FUEL_MATERIALS.reduce<{ category: string; ite
 }, []);
 /** Residuos peligrosos: siempre se cobran, entre $1,000 y $1,500 por tonelada. */
 export const HAZARDOUS_RATE = { min: 1000, max: 1500 } as const;
+
+/** Valores del análisis de una carga en el mismo orden que QUALITY_PARAMS. */
+export const loadValues = (row: Pick<FuelReception, "load_sulfur_pct" | "chlorine_pct" | "load_calorific" | "load_water_pct">): Record<QualityParam, number | null> => ({
+  sulfur: row.load_sulfur_pct,
+  chlorine: row.chlorine_pct,
+  calorific: row.load_calorific,
+  water: row.load_water_pct,
+});
 
 // ---------------------------------------------------------------------------
 // Folios en texto (con prefijo para no confundir agenda y ticket)
@@ -181,6 +191,15 @@ export type FuelReception = {
   discharged_at: string | null;
   discharged_by_name: string | null;
   reject_reason: string | null;
+  /** Validación de la carga (el cloro del embarque va en chlorine_pct). */
+  load_sulfur_pct: number | null;
+  load_calorific: number | null;
+  load_water_pct: number | null;
+  load_level: "verde" | "amarillo" | "rojo" | null;
+  load_lab_folio: string | null;
+  load_notes: string | null;
+  load_validated_at: string | null;
+  load_validated_by_name: string | null;
   tare_kg: number | null;
   tare_at: string | null;
   net_kg: number | null;

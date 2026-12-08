@@ -23,7 +23,7 @@ import {
 import { DATA_CHANGED_EVENT } from "@/lib/notifications";
 import { useAuth } from "@/features/auth/auth-provider";
 import { downloadCertificatePdf } from "@/features/fuels/certificate-pdf";
-import { DischargeModal, EntryModal, ExitModal } from "@/features/fuels/scale-modals";
+import { EntryModal, ExitModal, LoadValidationModal } from "@/features/fuels/scale-modals";
 import { downloadScheduleFolioPdf } from "@/features/fuels/schedule-folio-pdf";
 import { FolioDialog, RescheduleModal, ScheduleModal } from "@/features/fuels/schedule-modal";
 import { SupplierModal } from "@/features/fuels/supplier-modal";
@@ -50,7 +50,7 @@ export type FuelsDialog =
   /** Folio recién generado (o consultado) de una programación. */
   | { type: "folio"; scheduleId: number }
   | { type: "reschedule"; schedule: FuelSchedule }
-  | { type: "discharge"; reception: FuelReception }
+  | { type: "validate"; reception: FuelReception }
   /** scheduleId: la recepción de la agenda ya elegida (si no, la ventana empieza buscándola). */
   | { type: "entry"; scheduleId?: number }
   /** reception null: la ventana empieza pidiendo la placa. */
@@ -76,9 +76,11 @@ type FuelsContextValue = {
   stats: {
     approved: number;
     expiring: number;
-    /** Unidades en planta: por descargar + esperando báscula. */
+    /** Unidades en planta: por validar + por descargar + esperando báscula. */
     inPlant: number;
-    /** Llegaron y esperan la decisión de descarga. */
+    /** Llegaron y esperan la validación de la carga. */
+    toValidate: number;
+    /** Carga validada (con tipo de valor), esperan descargarse. */
     toDischarge: number;
     /** Descargadas, esperan el ticket de báscula. */
     toWeigh: number;
@@ -148,8 +150,9 @@ export function FuelsDataProvider({ children }: { children: ReactNode }) {
     () => ({
       approved: suppliers.filter((item) => supplierApproved(item, today)).length,
       expiring: suppliers.filter((item) => item.status === "aprobado" && permitState(item.permit_valid_until, today).state !== "vigente").length,
-      inPlant: receptions.filter((row) => row.status === "en_planta" || row.status === "descargado").length,
-      toDischarge: receptions.filter((row) => row.status === "en_planta").length,
+      inPlant: receptions.filter((row) => row.status === "en_planta" || row.status === "validado" || row.status === "descargado").length,
+      toValidate: receptions.filter((row) => row.status === "en_planta").length,
+      toDischarge: receptions.filter((row) => row.status === "validado").length,
       toWeigh: receptions.filter((row) => row.status === "descargado").length,
       todayTons: receptions.filter((row) => row.status === "cerrado" && row.received_on === today).reduce((sum, row) => sum + netTons(row), 0),
       agenda: schedule.filter((row) => row.scheduled_on === today && row.status === "programado").length,
@@ -239,8 +242,8 @@ export function FuelsDataProvider({ children }: { children: ReactNode }) {
           onSaved={reload}
         />
       )}
-      {dialog?.type === "discharge" && (
-        <DischargeModal reception={dialog.reception} product={products.get(dialog.reception.product_id)} onClose={close} onSaved={reload} />
+      {dialog?.type === "validate" && (
+        <LoadValidationModal reception={dialog.reception} product={products.get(dialog.reception.product_id)} standards={standards} onClose={close} onSaved={reload} />
       )}
       {dialog?.type === "entry" && (
         <EntryModal

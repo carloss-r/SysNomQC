@@ -1,5 +1,5 @@
 -- ⚠️  BORRA TODOS LOS DATOS DEL SCA y carga datos de prueba nuevos para verificar el flujo completo.
--- Ejecutar DESPUÉS de 202612080002_sca_descarga_reprogramacion_y_materiales.sql.
+-- Ejecutar AL FINAL, después de 202612080004_sca_validacion_de_carga.sql.
 --
 -- Se vacían (y los folios PRG / TKT vuelven a empezar en 1): proveedores, productos, validaciones, agenda,
 -- tickets de báscula, consumo de coque y alertas. NO se tocan: estándares de calidad, catálogo de materiales,
@@ -11,8 +11,9 @@
 --   · Validaciones en verde, amarillo y rojo, y materiales sin validar.
 --   · Agenda de hoy con varias cargas iguales del mismo proveedor (para probar el buscador), atrasadas,
 --     una reprogramada, próximas y una cancelada.
---   · Una unidad por descargar, una esperando báscula, una rechazada y tickets cerrados de días anteriores
---     con los tres tipos de valor (se cobra, se paga, valor cero) y un residuo peligroso.
+--   · Hoy: una unidad por validar, una validada por descargar y una descargada esperando báscula;
+--     una carga rechazada y tickets cerrados de días anteriores con su análisis de carga y los tres tipos
+--     de valor (se cobra, se paga, valor cero), incluido un residuo peligroso.
 -- Todo queda con created_by_name / updated_by_name = 'Datos de prueba'.
 
 begin;
@@ -62,10 +63,15 @@ $fn$;
 -- Ticket de báscula en cualquier estado del flujo.
 create or replace function pg_temp.seed_ticket(
   p_schedule bigint, p_status text, p_plates text, p_driver text, p_vehicle text, p_hour time,
-  p_scheme text default null, p_rate numeric default null, p_gross numeric default null, p_tare numeric default null, p_reject text default null
+  p_scheme text default null, p_rate numeric default null, p_gross numeric default null, p_tare numeric default null, p_reject text default null,
+  p_load numeric[] default null  -- análisis de la carga: {azufre %, cloro %, cal/g, humedad %}
 ) returns bigint language plpgsql as $fn$
-declare v_sch public.fuel_schedule; v_prod public.fuel_products; v_sup public.fuel_suppliers; v_id bigint; v_at timestamptz; v_net numeric;
+declare v_sch public.fuel_schedule; v_prod public.fuel_products; v_sup public.fuel_suppliers; v_id bigint; v_at timestamptz; v_net numeric; v_level text;
 begin
+  if p_load is not null then
+    v_level := public.fuel_worst_level(array[public.fuel_param_level('sulfur', p_load[1]), public.fuel_param_level('chlorine', p_load[2]),
+      public.fuel_param_level('calorific', p_load[3]), public.fuel_param_level('water', p_load[4])]);
+  end if;
   select * into v_sch from public.fuel_schedule where id = p_schedule;
   select * into v_prod from public.fuel_products where id = v_sch.product_id;
   select * into v_sup from public.fuel_suppliers where id = v_sch.supplier_id;
@@ -73,7 +79,8 @@ begin
   v_net := case when p_gross is null then null else p_gross - p_tare end;
   insert into public.fuel_receptions (schedule_id, supplier_id, generator_name, generator_rfc, product_id, product_name, calorific_value,
     driver, plates, vehicle, destination, gross_at, status, scheme, rate_per_ton, discharged_at, discharged_by_name,
-    gross_kg, tare_kg, net_kg, tare_at, received_on, subtotal, reject_reason, created_by_name, closed_by_name, created_at)
+    gross_kg, tare_kg, net_kg, tare_at, received_on, subtotal, reject_reason, created_by_name, closed_by_name, created_at,
+    load_sulfur_pct, chlorine_pct, load_calorific, load_water_pct, load_level, load_validated_at, load_validated_by_name)
   values (v_sch.id, v_sup.id, v_sup.business_name, v_sup.rfc, v_prod.id, v_prod.name, v_prod.calorific_value,
     p_driver, p_plates, p_vehicle, 'Horno de clínker (coprocesamiento)', v_at, p_status, p_scheme, p_rate,
     case when p_status in ('descargado', 'cerrado') then v_at + interval '40 minutes' end,
@@ -82,10 +89,12 @@ begin
     case when p_status = 'cerrado' then v_at + interval '95 minutes' when p_status = 'rechazado' then v_at + interval '30 minutes' end,
     case when p_status = 'cerrado' then v_sch.scheduled_on end,
     case when p_status = 'cerrado' and p_rate is not null then round(v_net / 1000 * p_rate, 2) end,
-    p_reject, 'Datos de prueba', case when p_status in ('cerrado', 'rechazado') then 'Datos de prueba' end, v_at)
+    p_reject, 'Datos de prueba', case when p_status in ('cerrado', 'rechazado') then 'Datos de prueba' end, v_at,
+    p_load[1], p_load[2], p_load[3], p_load[4], v_level,
+    case when p_load is not null then v_at + interval '25 minutes' end, case when p_load is not null then 'Datos de prueba' end)
   returning id into v_id;
   update public.fuel_schedule set status = case p_status
-      when 'en_planta' then 'en_planta' when 'descargado' then 'en_planta' when 'cerrado' then 'recibido' when 'rechazado' then 'rechazado' else status end,
+      when 'en_planta' then 'en_planta' when 'validado' then 'en_planta' when 'descargado' then 'en_planta' when 'cerrado' then 'recibido' when 'rechazado' then 'rechazado' else status end,
     status_note = case when p_status = 'rechazado' then p_reject else status_note end
   where id = v_sch.id;
   return v_id;
@@ -163,33 +172,36 @@ begin
   -- Historial cerrado (días anteriores): los tres tipos de valor y un residuo peligroso
   -- -------------------------------------------------------------------------
   g := pg_temp.seed_schedule(p_llanta, -6, 22);
-  perform pg_temp.seed_ticket(g, 'cerrado', 'CP-4521-A', 'José Luis Canché', 'Tractocamión caja seca', '08:10', 'cobro', 350, 36840, 14320);
+  perform pg_temp.seed_ticket(g, 'cerrado', 'CP-4521-A', 'José Luis Canché', 'Tractocamión caja seca', '08:10', 'cobro', 350, 36840, 14320, p_load => array[1.5, 0.10, 8650, 1.1]);
   g := pg_temp.seed_schedule(p_carton, -5, 18);
-  perform pg_temp.seed_ticket(g, 'cerrado', 'YUC-882-B', 'Martín Ek Chi', 'Torton', '09:30', 'pago', 120, 27950, 10180);
+  perform pg_temp.seed_ticket(g, 'cerrado', 'YUC-882-B', 'Martín Ek Chi', 'Torton', '09:30', 'pago', 120, 27950, 10180, p_load => array[0.2, 0.12, 8380, 2.2]);
   g := pg_temp.seed_schedule(p_madera, -4, 20);
-  perform pg_temp.seed_ticket(g, 'cerrado', 'CAM-1193', 'Raúl Pech Uc', 'Góndola', '10:45', 'valor_cero', 0, 33100, 13900);
+  -- Humedad fuera de estándar: pasó como valor cero porque requiere mano de obra (secado).
+  perform pg_temp.seed_ticket(g, 'cerrado', 'CAM-1193', 'Raúl Pech Uc', 'Góndola', '10:45', 'valor_cero', 0, 33100, 13900, p_load => array[0.05, 0.03, 8100, 3.6]);
   g := pg_temp.seed_schedule(p_pel, -3, 15, 'Contenedores sellados');
-  perform pg_temp.seed_ticket(g, 'cerrado', 'TAB-7720-C', 'Fernando Dzib', 'Tractocamión con contenedor', '11:20', 'cobro', 1350, 29400, 13650);
+  perform pg_temp.seed_ticket(g, 'cerrado', 'TAB-7720-C', 'Fernando Dzib', 'Tractocamión con contenedor', '11:20', 'cobro', 1350, 29400, 13650, p_load => array[3.0, 0.58, 8900, 1.7]);
   g := pg_temp.seed_schedule(p_pe_alta, -2, 12);
-  perform pg_temp.seed_ticket(g, 'cerrado', 'QR-5512-K', 'Carlos Huchín', 'Rabón', '12:05', 'cobro', 280, 19870, 7930);
+  perform pg_temp.seed_ticket(g, 'cerrado', 'QR-5512-K', 'Carlos Huchín', 'Rabón', '12:05', 'cobro', 280, 19870, 7930, p_load => array[0.1, 0.06, 10100, 0.7]);
   g := pg_temp.seed_schedule(p_llanta, -1, 22);
-  perform pg_temp.seed_ticket(g, 'cerrado', 'CP-9033-D', 'Luis Alberto May', 'Tractocamión caja seca', '08:40', 'cobro', 350, 37020, 14410);
+  perform pg_temp.seed_ticket(g, 'cerrado', 'CP-9033-D', 'Luis Alberto May', 'Tractocamión caja seca', '08:40', 'cobro', 350, 37020, 14410, p_load => array[1.7, 0.15, 8550, 1.0]);
   g := pg_temp.seed_schedule(p_textil, -1, 10);
   perform pg_temp.seed_ticket(g, 'rechazado', 'CAM-7731', 'Jorge Cen', 'Torton', '13:15', null, null, null, null,
-    'Carga con humedad visible y material mezclado; el proveedor no aceptó pasar a valor cero.');
+    'Humedad 4.2 % (máx. 3 %) y material mezclado; el proveedor no aceptó pasar a valor cero.', array[0.3, 0.45, 7600, 4.2]);
 
   -- -------------------------------------------------------------------------
-  -- Hoy: varias cargas iguales del mismo proveedor (buscador), una por descargar y una esperando báscula
+  -- Hoy: varias cargas iguales del mismo proveedor (buscador); una por validar, una por descargar y una en báscula
   -- -------------------------------------------------------------------------
   g := pg_temp.seed_schedule(p_llanta, 0, 22, 'Viaje 1 de 4 · turno matutino');
-  perform pg_temp.seed_ticket(g, 'descargado', 'CP-6610-B', 'Ángel Cocom', 'Tractocamión caja seca', '07:50', 'cobro', 350);
+  perform pg_temp.seed_ticket(g, 'descargado', 'CP-6610-B', 'Ángel Cocom', 'Tractocamión caja seca', '07:50', 'cobro', 350, p_load => array[1.6, 0.11, 8600, 1.2]);
   g := pg_temp.seed_schedule(p_llanta, 0, 22, 'Viaje 2 de 4 · turno matutino');
   perform pg_temp.seed_ticket(g, 'en_planta', 'YUC-415-C', 'Miguel Tun', 'Tractocamión caja seca', '09:05');
   perform pg_temp.seed_schedule(p_llanta, 0, 21, 'Viaje 3 de 4 · turno vespertino');
   perform pg_temp.seed_schedule(p_llanta, 0, 20, 'Viaje 4 de 4 · turno vespertino');
   perform pg_temp.seed_schedule(p_manguera, 0, 8, 'Lote mixto, revisar humedad');
   perform pg_temp.seed_schedule(p_carton, 0, 16);
-  perform pg_temp.seed_schedule(p_carton, 0, 15, 'Segunda unidad del día');
+  g := pg_temp.seed_schedule(p_carton, 0, 15, 'Segunda unidad del día');
+  -- Validada en amarillo (humedad cerca del límite): se paga; falta confirmar la descarga.
+  perform pg_temp.seed_ticket(g, 'validado', 'YUC-730-D', 'Rosa Chablé', 'Torton', '08:20', 'pago', 110, p_load => array[0.2, 0.15, 8300, 2.85]);
   perform pg_temp.seed_schedule(p_pel, 0, 14, 'Requiere hoja de seguridad');
   perform pg_temp.seed_schedule(p_ing, 0, 9);
 

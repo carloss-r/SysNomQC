@@ -2,7 +2,8 @@
 
 import { CalendarClock, ChevronRight, History, Truck } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
-import { fmt, plantDayOf, plateKey, scheduleFolio, SCHEME_LABELS, ticketFolio, type FuelProduct, type FuelReception, type FuelSchedule, type FuelSupplier } from "@/lib/fuels";
+import { fmt, plantDayOf, plateKey, scheduleFolio, SCHEME_LABELS,
+  VALIDATION_LABELS, ticketFolio, type FuelProduct, type FuelReception, type FuelSchedule, type FuelSupplier } from "@/lib/fuels";
 import { addDays, formatDay, formatTime } from "./format";
 
 // ---------------------------------------------------------------------------
@@ -131,7 +132,7 @@ export const AGENDA_FILTERS: { key: AgendaFilter; label: string }[] = [
 ];
 
 /** Ticket abierto: la unidad sigue en planta (por descargar o esperando báscula). */
-export const isOpenTicket = (row: Pick<FuelReception, "status">) => row.status === "en_planta" || row.status === "descargado";
+export const isOpenTicket = (row: Pick<FuelReception, "status">) => row.status === "en_planta" || row.status === "validado" || row.status === "descargado";
 
 /** Unidades en planta cuya placa coincide (sin importar espacios ni guiones). Con la placa vacía, todas. */
 export function matchPlates(inPlant: FuelReception[], plate: string) {
@@ -153,8 +154,13 @@ export function InPlantCard({ row, today, active, onPick, action }: { row: FuelR
         <small>
           {row.driver}{row.vehicle ? ` · ${row.vehicle}` : ""} · llegó {formatTime(row.gross_at)}
           {day !== today ? ` del ${formatDay(day)}` : ""}
-          {row.scheme ? ` · ${SCHEME_LABELS[row.scheme]}${row.rate_per_ton ? ` $${fmt(row.rate_per_ton, 0)}/t` : ""}` : ""}
         </small>
+        {row.load_level && (
+          <small>
+            <span className={`fuel-level fuel-level-${row.load_level}`}>Carga {VALIDATION_LABELS[row.load_level].toLowerCase()}</span>{" "}
+            {row.scheme ? `${SCHEME_LABELS[row.scheme]}${row.rate_per_ton ? ` · $${fmt(row.rate_per_ton, 0)}/t` : ""}` : ""}
+          </small>
+        )}
       </span>
       {action}
     </div>

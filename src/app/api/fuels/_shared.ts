@@ -80,8 +80,20 @@ export const arrivalSchema = z.object({
 });
 
 export const receptionActionSchema = z.discriminatedUnion("action", [
-  // Descarga aceptada con su tipo de valor (la tarifa por tonelada es opcional, salvo residuos peligrosos).
-  z.object({ action: z.literal("discharge"), scheme: z.enum(["cobro", "pago", "valor_cero"]), rate_per_ton: z.number().min(0).max(1_000_000).nullable().optional() }),
+  // Validación de la carga: análisis del embarque y tipo de valor (tarifa opcional, salvo residuos peligrosos).
+  z.object({
+    action: z.literal("validate"),
+    sulfur_pct: percent,
+    chlorine_pct: percent,
+    calorific: z.number().min(0).max(20_000),
+    water_pct: percent,
+    scheme: z.enum(["cobro", "pago", "valor_cero"]),
+    rate_per_ton: z.number().min(0).max(1_000_000).nullable().optional(),
+    lab_folio: text(60).optional(),
+    notes: text(300).optional(),
+  }),
+  // Descarga: confirma que la carga validada ya se descargó.
+  z.object({ action: z.literal("discharge") }),
   z.object({ action: z.literal("reject"), reason: text(300).min(5) }),
   // Ticket de báscula: total (camión cargado) y tara (camión vacío).
   z.object({ action: z.literal("exit"), gross_kg: z.number().positive().max(80_000), tare_kg: z.number().positive().max(80_000) }),
@@ -127,7 +139,7 @@ export function fuelDatabaseError(error: { code?: string; message: string }, con
   }
   if (["42P01", "PGRST205", "PGRST202", "42883"].includes(error.code ?? "")) {
     return NextResponse.json(
-      { error: "Faltan migraciones del SCA en Supabase (hasta 202612080002_sca_descarga_reprogramacion_y_materiales.sql)." },
+      { error: "Faltan migraciones del SCA en Supabase (hasta 202612080004_sca_validacion_de_carga.sql)." },
       { status: 503 },
     );
   }

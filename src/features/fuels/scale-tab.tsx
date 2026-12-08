@@ -22,7 +22,7 @@ import type { Report } from "@/shared/reports/report-export";
 import { useNotify } from "@/shared/ui/notice-provider";
 import { useDialog } from "@/shared/ui/dialog-provider";
 import { RowBusy } from "@/shared/ui/loading";
-import { searchKey } from "./agenda-search";
+import { isOpenTicket, searchKey } from "./agenda-search";
 import { downloadCertificatePdf } from "./certificate-pdf";
 import { EmptyRow } from "./empty-state";
 import { formatDay, formatTime, parseNumber } from "./format";
@@ -58,7 +58,7 @@ export function ScaleTab({
   // Bitácora del día: lo que se cerró, rechazó o canceló ese día y (hoy) lo que sigue en planta.
   const log = useMemo(() => {
     return receptions
-      .filter((row) => (row.status === "en_planta" || row.status === "descargado" ? day === today : logDay(row) === day))
+      .filter((row) => (isOpenTicket(row) ? day === today : logDay(row) === day))
       .filter((row) => {
         if (!query.trim()) return true;
         const text = searchKey([ticketFolio(row.id), row.schedule_id ? scheduleFolio(row.schedule_id) : "", row.generator_name, row.product_name, row.plates, row.driver, row.carrier].join(" "));
@@ -159,7 +159,7 @@ export function ScaleTab({
         units={ready}
         today={today}
         canOperate={canOperate}
-        empty="No hay unidades descargadas esperando báscula. La descarga se autoriza en Descarga."
+        empty="No hay unidades descargadas esperando báscula. Primero se valida la carga y se confirma la descarga."
         actionLabel="Capturar ticket"
         actionIcon={Lock}
         onAction={onExit}

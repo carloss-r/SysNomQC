@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Ban, Check, CircleDollarSign, Lock, PackageCheck, Search, Truck, X } from "lucide-react";
+import { ArrowLeft, Ban, Check, CircleDollarSign, FlaskConical, Lock, Search, Truck, X } from "lucide-react";
 import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { describeError, requestApi } from "@/lib/api-client";
 import {
@@ -8,6 +8,7 @@ import {
   HAZARDOUS_RATE,
   MATERIAL_BY_CODE,
   money,
+  paramLevel,
   plateKey,
   QUALITY_PARAMS,
   scheduleFolio,
@@ -15,7 +16,11 @@ import {
   SCHEME_LABELS,
   ticketFolio,
   VALIDATION_LABELS,
+  worstLevel,
   type CommercialScheme,
+  type FuelStandard,
+  type QualityParam,
+  type ValidationLevel,
   type FuelProduct,
   type FuelReception,
   type FuelSchedule,
@@ -139,7 +144,7 @@ export function EntryModal({
           notes: form.notes || undefined,
         }),
       });
-      notify("success", `Llegada registrada · ${ticketFolio(id)}`, `${form.plates.toUpperCase()} · ${supplier?.business_name ?? ""}. Sigue en Descarga.`);
+      notify("success", `Llegada registrada · ${ticketFolio(id)}`, `${form.plates.toUpperCase()} · ${supplier?.business_name ?? ""}. Sigue en Validación de carga.`);
       await onSaved();
       onClose();
     } catch (err) {
@@ -233,20 +238,29 @@ export function EntryModal({
 }
 
 // ---------------------------------------------------------------------------
-// Descarga: se revisa la carga y se marca el tipo de valor (se cobra, se paga o valor cero).
-// Si los valores no son adecuados y requiere mano de obra, se ofrece valor cero; si el proveedor
-// no acepta, se rechaza con motivo obligatorio.
+// Validación de carga (después de Recepción, antes de Descarga)
+// Se analiza el embarque contra los estándares y se decide el tipo de valor: se cobra, se paga o
+// valor cero. Fuera de estándar (rojo) solo pasa como valor cero, porque requiere mano de obra;
+// si el proveedor no acepta, se rechaza con motivo obligatorio.
 // ---------------------------------------------------------------------------
 const SCHEMES: CommercialScheme[] = ["cobro", "pago", "valor_cero"];
+const LOAD_FIELDS: Record<QualityParam, { placeholder: string }> = {
+  sulfur: { placeholder: "1.50" },
+  chlorine: { placeholder: "0.40" },
+  calorific: { placeholder: "8500" },
+  water: { placeholder: "1.5" },
+};
 
-export function DischargeModal({
+export function LoadValidationModal({
   reception,
   product,
+  standards,
   onClose,
   onSaved,
 }: {
   reception: FuelReception;
   product: FuelProduct | undefined;
+  standards: FuelStandard[];
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
@@ -254,14 +268,26 @@ export function DischargeModal({
   const notify = useNotify();
   const material = product?.material_code ? MATERIAL_BY_CODE.get(product.material_code) : undefined;
   const hazardous = Boolean(material?.hazardous);
-  const [mode, setMode] = useState<"accept" | "reject">("accept");
+  const [mode, setMode] = useState<"validate" | "reject">("validate");
+  const [values, setValues] = useState<Record<QualityParam, string>>({ sulfur: "", chlorine: "", calorific: "", water: "" });
+  const [labFolio, setLabFolio] = useState("");
+  const [notes, setNotes] = useState("");
   const [scheme, setScheme] = useState<CommercialScheme | null>(hazardous ? "cobro" : null);
   const [rate, setRate] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const rateValue = parseNumber(rate);
-  const doubtful = product?.validation_level === "amarillo";
+
+  const numbers = Object.fromEntries(QUALITY_PARAMS.map((param) => [param.key, parseNumber(values[param.key])])) as Record<QualityParam, number | null>;
+  const levels = Object.fromEntries(
+    QUALITY_PARAMS.map((param) => [param.key, paramLevel(standards.find((item) => item.parameter === param.key), numbers[param.key])]),
+  ) as Record<QualityParam, ValidationLevel>;
+  const complete = QUALITY_PARAMS.every((param) => numbers[param.key] !== null);
+  const level = complete ? worstLevel(Object.values(levels)) : "pendiente";
+  const outOfStandard = level === "rojo" && !hazardous;
+  // Si la carga sale en rojo, solo puede pasar como valor cero.
+  const effectiveScheme = outOfStandard && scheme && scheme !== "valor_cero" ? null : scheme;
 
   async function send(body: object, title: string, detail: string) {
     if (!session) return;
@@ -279,10 +305,18 @@ export function DischargeModal({
     }
   }
 
-  function accept(event: FormEvent) {
+  function validate(event: FormEvent) {
     event.preventDefault();
-    if (!scheme) {
-      setError("Marca el tipo de valor: se cobra, se paga o valor cero.");
+    const bad = QUALITY_PARAMS.find((param) => {
+      const value = numbers[param.key];
+      return value === null || value < 0 || (param.key === "calorific" ? value > 20000 : value > 100);
+    });
+    if (bad) {
+      setError(`Captura ${bad.label.toLowerCase()} de la carga.`);
+      return;
+    }
+    if (!effectiveScheme) {
+      setError(outOfStandard ? "La carga está fuera de estándar: solo puede pasar como valor cero o rechazarse." : "Marca el tipo de valor: se cobra, se paga o valor cero.");
       return;
     }
     if (hazardous && (rateValue === null || rateValue < HAZARDOUS_RATE.min || rateValue > HAZARDOUS_RATE.max)) {
@@ -294,9 +328,19 @@ export function DischargeModal({
       return;
     }
     void send(
-      { action: "discharge", scheme, rate_per_ton: scheme === "valor_cero" ? 0 : rateValue },
-      `Descarga autorizada · ${reception.plates}`,
-      `${SCHEME_LABELS[scheme]}${scheme !== "valor_cero" && rateValue ? ` · ${money(rateValue)}/t` : ""}. Al terminar, captura el ticket en Báscula.`,
+      {
+        action: "validate",
+        sulfur_pct: numbers.sulfur,
+        chlorine_pct: numbers.chlorine,
+        calorific: numbers.calorific,
+        water_pct: numbers.water,
+        scheme: effectiveScheme,
+        rate_per_ton: effectiveScheme === "valor_cero" ? 0 : rateValue,
+        lab_folio: labFolio.trim() || undefined,
+        notes: notes.trim() || undefined,
+      },
+      `Carga validada · ${reception.plates}`,
+      `${VALIDATION_LABELS[level]} · ${SCHEME_LABELS[effectiveScheme]}${effectiveScheme !== "valor_cero" && rateValue ? ` · ${money(rateValue)}/t` : ""}. Ya puede pasar a Descarga.`,
     );
   }
 
@@ -311,48 +355,89 @@ export function DischargeModal({
 
   return (
     <Backdrop busy={busy} onClose={onClose}>
-      <section className="modal modal-form sca-flow-modal" role="dialog" aria-modal="true" aria-labelledby="fuel-discharge-title">
+      <section className="modal modal-form sca-flow-modal" role="dialog" aria-modal="true" aria-labelledby="fuel-loadval-title">
         <div className="modal-header">
-          <div className="modal-heading-icon">{mode === "accept" ? <PackageCheck size={19} /> : <Ban size={19} />}</div>
+          <div className="modal-heading-icon">{mode === "validate" ? <FlaskConical size={19} /> : <Ban size={19} />}</div>
           <div>
-            <h2 id="fuel-discharge-title">{mode === "accept" ? "Descarga" : "Rechazar carga"} · {reception.plates}</h2>
+            <h2 id="fuel-loadval-title">{mode === "validate" ? "Validar carga" : "Rechazar carga"} · {reception.plates}</h2>
             <p>{reception.generator_name} · {reception.product_name} · {ticketFolio(reception.id)}</p>
           </div>
           <button className="icon-button close-modal" onClick={onClose} disabled={busy} aria-label="Cerrar"><X size={20} /></button>
         </div>
 
-        {mode === "accept" ? (
-          <form className="employee-form" onSubmit={accept}>
+        {mode === "validate" ? (
+          <form className="employee-form" onSubmit={validate}>
             {product && product.validation_level !== "pendiente" && (
               <div className="sca-quality">
-                <span className={`fuel-level fuel-level-${product.validation_level}`}>Validación {VALIDATION_LABELS[product.validation_level].toLowerCase()}</span>
+                <span className={`fuel-level fuel-level-${product.validation_level}`}>Residuo validado en {VALIDATION_LABELS[product.validation_level].toLowerCase()}</span>
                 {QUALITY_PARAMS.map((param) => (
                   <span key={param.key}><small>{param.short}</small><strong>{fmt(product[param.field], param.decimals)} {param.unit}</strong></span>
                 ))}
               </div>
             )}
-            <p className={doubtful ? "fuel-warn" : "fuel-note"}>
-              Revisa la carga. Si los valores no son adecuados y se necesita mano de obra, ofrece pasarla a <strong>valor cero</strong>: si el proveedor acepta, se descarga; si no, recházala.
-            </p>
+
+            <h3 className="sca-form-subtitle">Análisis de esta carga</h3>
+            <div className="form-grid sca-load-grid">
+              {QUALITY_PARAMS.map((param) => {
+                const standard = standards.find((item) => item.parameter === param.key);
+                const paramLvl = levels[param.key];
+                return (
+                  <Field
+                    key={param.key}
+                    label={`${param.label} (${param.unit})${standard ? ` · ${standard.direction === "max" ? "máx." : "mín."} ${fmt(standard.red_limit, param.decimals)}` : ""}`}
+                    required
+                  >
+                    <input
+                      inputMode="decimal"
+                      value={values[param.key]}
+                      onChange={(e) => { setValues((current) => ({ ...current, [param.key]: e.target.value })); setError(""); }}
+                      placeholder={LOAD_FIELDS[param.key].placeholder}
+                      className={paramLvl === "pendiente" ? undefined : `fuel-input-${paramLvl === "rojo" ? "bad" : paramLvl}`}
+                      aria-invalid={paramLvl === "rojo" || undefined}
+                    />
+                  </Field>
+                );
+              })}
+              <Field label="Folio de laboratorio">
+                <input value={labFolio} onChange={(e) => setLabFolio(e.target.value)} maxLength={60} placeholder="Opcional" />
+              </Field>
+              <Field label="Observaciones">
+                <input value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={300} placeholder="Opcional" />
+              </Field>
+            </div>
+
+            {complete && (
+              <p className={level === "verde" ? "fuel-note" : "fuel-warn"}>
+                <span className={`fuel-level fuel-level-${level}`}>Carga en {VALIDATION_LABELS[level].toLowerCase()}</span>{" "}
+                {hazardous
+                  ? "Residuo peligroso: se cobra siempre."
+                  : level === "rojo"
+                    ? "Fuera de estándar: requiere mano de obra. Ofrece valor cero; si el proveedor no acepta, recházala."
+                    : level === "amarillo"
+                      ? "Cerca del límite: revisa el tipo de valor con el proveedor."
+                      : "Dentro de estándar."}
+              </p>
+            )}
 
             <fieldset className="sca-schemes">
               <legend>Tipo de valor <span className="required-mark">*</span></legend>
               {SCHEMES.map((key) => {
-                const locked = hazardous && key !== "cobro";
+                const locked = (hazardous && key !== "cobro") || (outOfStandard && key !== "valor_cero");
+                const checked = effectiveScheme === key;
                 return (
-                  <label key={key} className={`sca-scheme${scheme === key ? " checked" : ""}${locked ? " locked" : ""}`}>
-                    <input type="radio" name="scheme" checked={scheme === key} disabled={locked} onChange={() => { setScheme(key); setError(""); }} />
-                    <span className="sca-scheme-box" aria-hidden="true">{scheme === key && <Check size={14} />}</span>
+                  <label key={key} className={`sca-scheme${checked ? " checked" : ""}${locked ? " locked" : ""}`}>
+                    <input type="radio" name="scheme" checked={checked} disabled={locked} onChange={() => { setScheme(key); setError(""); }} />
+                    <span className="sca-scheme-box" aria-hidden="true">{checked && <Check size={14} />}</span>
                     <span>
                       <strong>{SCHEME_LABELS[key]}</strong>
-                      <small>{locked ? "No aplica a residuos peligrosos" : SCHEME_HINTS[key]}</small>
+                      <small>{hazardous && key !== "cobro" ? "No aplica a residuos peligrosos" : outOfStandard && key !== "valor_cero" ? "No aplica: carga fuera de estándar" : SCHEME_HINTS[key]}</small>
                     </span>
                   </label>
                 );
               })}
             </fieldset>
 
-            {scheme && scheme !== "valor_cero" && (
+            {effectiveScheme && effectiveScheme !== "valor_cero" && (
               <div className="form-grid">
                 <Field label={hazardous ? `Tarifa por tonelada (${money(HAZARDOUS_RATE.min)} a ${money(HAZARDOUS_RATE.max)})` : "Tarifa por tonelada (opcional)"} required={hazardous}>
                   <input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder={hazardous ? "1200" : "0.00"} />
@@ -365,7 +450,7 @@ export function DischargeModal({
             <div className="modal-actions">
               <button type="button" className="button button-danger-outline sca-push-left" onClick={() => { setMode("reject"); setError(""); }} disabled={busy}><Ban size={16} /> Rechazar</button>
               <button type="button" className="button button-neutral" onClick={onClose} disabled={busy}>Cancelar</button>
-              <button type="submit" className="button button-gold" disabled={busy || !scheme}><PackageCheck size={17} /> {busy ? <BusyLabel>Guardando…</BusyLabel> : "Aceptar descarga"}</button>
+              <button type="submit" className="button button-gold" disabled={busy || !complete || !effectiveScheme}><Check size={17} /> {busy ? <BusyLabel>Guardando…</BusyLabel> : "Validar carga"}</button>
             </div>
           </form>
         ) : (
@@ -377,7 +462,7 @@ export function DischargeModal({
             </label>
             {error && <p className="inline-error" role="alert">{error}</p>}
             <div className="modal-actions">
-              <button type="button" className="button button-neutral sca-push-left" onClick={() => { setMode("accept"); setError(""); }} disabled={busy}><ArrowLeft size={15} /> Volver</button>
+              <button type="button" className="button button-neutral sca-push-left" onClick={() => { setMode("validate"); setError(""); }} disabled={busy}><ArrowLeft size={15} /> Volver</button>
               <button type="submit" className="button button-danger" disabled={busy || reason.trim().length < 5}><Ban size={16} /> {busy ? <BusyLabel>Rechazando…</BusyLabel> : "Rechazar carga"}</button>
             </div>
           </form>

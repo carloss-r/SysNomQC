@@ -1,10 +1,14 @@
 "use client";
 
 import { ArrowRight, CalendarPlus, FlaskConical, Lock, PackageCheck, Plus, Truck } from "lucide-react";
+import { describeError, requestApi } from "@/lib/api-client";
+import { useAuth } from "@/features/auth/auth-provider";
+import { useDialog } from "@/shared/ui/dialog-provider";
+import { useNotify } from "@/shared/ui/notice-provider";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { fmt, plantDayOf, productUsable, supplierApproved, type SemaphoreLevel } from "@/lib/fuels";
+import { fmt, money, plantDayOf, productUsable, SCHEME_LABELS, supplierApproved, ticketFolio, VALIDATION_LABELS, type FuelReception, type SemaphoreLevel } from "@/lib/fuels";
 import { addDays } from "@/features/fuels/format";
 import { HistoryTab } from "@/features/fuels/history-tab";
 import { ReceptionTab } from "@/features/fuels/reception-tab";
@@ -189,11 +193,11 @@ export function ReceptionScreen() {
             { label: "Por recibir", value: stats.arrivals, detail: stats.arrivals === 1 ? "carga de hoy o atrasada" : "cargas de hoy o atrasadas", tone: stats.arrivals ? "amarillo" : "neutral" },
             { label: "Llegadas hoy", value: stats.entriesToday, detail: stats.entriesToday === 1 ? "unidad" : "unidades" },
             {
-              label: "Por descargar",
-              value: stats.toDischarge,
-              detail: stats.toDischarge ? "Ir a Descarga" : "sin pendientes",
-              tone: stats.toDischarge ? "amarillo" : "neutral",
-              href: stats.toDischarge ? `${SCA_BASE}/descarga` : undefined,
+              label: "Por validar",
+              value: stats.toValidate,
+              detail: stats.toValidate ? "Ir a Validación de carga" : "sin pendientes",
+              tone: stats.toValidate ? "amarillo" : "neutral",
+              href: stats.toValidate ? `${SCA_BASE}/validacion-carga` : undefined,
             },
           ]}
         />
@@ -216,23 +220,23 @@ export function ReceptionScreen() {
   );
 }
 
-export function DischargeScreen() {
+export function LoadValidationScreen() {
   const { today, receptions, perms, open, reload, stats } = useFuels();
   const waiting = receptions.filter((row) => row.status === "en_planta");
   const rejectedToday = receptions.filter((row) => row.status === "rechazado" && row.tare_at && plantDayOf(row.tare_at) === today).length;
   return (
     <Screen
-      title="Descarga"
-      description="Revisa la carga y marca el tipo de valor: se cobra, se paga o valor cero. Si los valores no son adecuados y requiere mano de obra, ofrece valor cero; si el proveedor no acepta, recházala con su motivo."
+      title="Validación de carga"
+      description="Antes de descargar se analiza la carga (azufre, cloro, poder calorífico y humedad) y se decide el tipo de valor: se cobra, se paga o valor cero. Si sale fuera de estándar solo puede pasar como valor cero; si el proveedor no acepta, se rechaza con su motivo."
       stats={
         <Stats
           items={[
-            { label: "Por descargar", value: stats.toDischarge, detail: stats.toDischarge === 1 ? "unidad en planta" : "unidades en planta", tone: stats.toDischarge ? "amarillo" : "neutral" },
+            { label: "Por validar", value: stats.toValidate, detail: stats.toValidate === 1 ? "unidad en planta" : "unidades en planta", tone: stats.toValidate ? "amarillo" : "neutral" },
             {
-              label: "Esperan báscula",
-              value: stats.toWeigh,
-              detail: stats.toWeigh ? "Ir a Báscula" : "sin pendientes",
-              href: stats.toWeigh ? `${SCA_BASE}/bascula` : undefined,
+              label: "Validadas por descargar",
+              value: stats.toDischarge,
+              detail: stats.toDischarge ? "Ir a Descarga" : "sin pendientes",
+              href: stats.toDischarge ? `${SCA_BASE}/descarga` : undefined,
             },
             { label: "Rechazadas hoy", value: rejectedToday, detail: rejectedToday === 1 ? "carga" : "cargas", tone: rejectedToday ? "rojo" : "neutral" },
           ]}
@@ -241,14 +245,75 @@ export function DischargeScreen() {
     >
       <section className="sca-panel">
         <UnitsPanel
-          title="Por descargar"
+          title="Por validar"
+          units={waiting}
+          today={today}
+          canOperate={perms.scale || perms.validation}
+          empty="No hay cargas por validar. Las llegadas se registran en Recepción."
+          actionLabel="Validar carga"
+          actionIcon={FlaskConical}
+          onAction={(reception) => open({ type: "validate", reception })}
+          onChanged={reload}
+        />
+      </section>
+    </Screen>
+  );
+}
+
+export function DischargeScreen() {
+  const { today, receptions, perms, reload, stats } = useFuels();
+  const { session } = useAuth();
+  const notify = useNotify();
+  const systemDialog = useDialog();
+  const waiting = receptions.filter((row) => row.status === "validado");
+  const dischargedToday = receptions.filter((row) => row.discharged_at && plantDayOf(row.discharged_at) === today && row.status !== "cancelado").length;
+
+  async function discharge(row: FuelReception) {
+    if (!session || !row.scheme) return;
+    const ok = await systemDialog.confirm({
+      title: `¿Ya se descargó ${row.plates}?`,
+      message: `${row.generator_name} · ${row.product_name} · ${ticketFolio(row.id)}. Carga validada en ${VALIDATION_LABELS[row.load_level ?? "verde"].toLowerCase()} · ${SCHEME_LABELS[row.scheme]}${row.rate_per_ton ? ` ${money(row.rate_per_ton)}/t` : ""}. Al confirmar pasa a Báscula.`,
+      confirmLabel: "Confirmar descarga",
+    });
+    if (!ok) return;
+    try {
+      await requestApi(session, `/api/fuels/receptions/${row.id}`, { method: "PATCH", body: JSON.stringify({ action: "discharge" }) });
+      notify("success", `Descargada · ${row.plates}`, "Captura el ticket de báscula (total y tara).");
+      await reload();
+    } catch (err) {
+      notify("error", "No se pudo confirmar la descarga", describeError(err, "Inténtalo de nuevo."));
+    }
+  }
+
+  return (
+    <Screen
+      title="Descarga"
+      description="Cargas que ya pasaron la validación con su tipo de valor. Aquí solo se confirma que la unidad se descargó; después pasa a Báscula."
+      stats={
+        <Stats
+          items={[
+            { label: "Por descargar", value: stats.toDischarge, detail: stats.toDischarge === 1 ? "carga validada" : "cargas validadas", tone: stats.toDischarge ? "amarillo" : "neutral" },
+            { label: "Descargadas hoy", value: dischargedToday, detail: dischargedToday === 1 ? "unidad" : "unidades" },
+            {
+              label: "Esperan báscula",
+              value: stats.toWeigh,
+              detail: stats.toWeigh ? "Ir a Báscula" : "sin pendientes",
+              href: stats.toWeigh ? `${SCA_BASE}/bascula` : undefined,
+            },
+          ]}
+        />
+      }
+    >
+      <section className="sca-panel">
+        <UnitsPanel
+          title="Validadas · por descargar"
           units={waiting}
           today={today}
           canOperate={perms.scale}
-          empty="No hay unidades por descargar. Las llegadas se registran en Recepción."
-          actionLabel="Revisar descarga"
+          empty="No hay cargas validadas por descargar. Primero se validan en Validación de carga."
+          actionLabel="Confirmar descarga"
           actionIcon={PackageCheck}
-          onAction={(reception) => open({ type: "discharge", reception })}
+          onAction={(reception) => void discharge(reception)}
           onChanged={reload}
         />
       </section>

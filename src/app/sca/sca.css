@@ -668,3 +668,10 @@
   .sca-schemes { grid-template-columns: 1fr; }
   .sca-materials { grid-template-columns: 1fr; }
 }
+
+/* ---- Validación de carga ---- */
+.sca-form-subtitle { margin: 14px 0 6px; color: var(--ink); font-size: 13.5px; font-weight: 600; }
+.sca-load-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fuel-sched-validado { color: var(--gold-text); border-color: var(--gold-line); background: var(--gold-bg); }
+.sca-unit-text .fuel-level { padding: 0 6px; font-size: 11px; }
+@media (max-width: 700px) { .sca-load-grid { grid-template-columns: 1fr; } }

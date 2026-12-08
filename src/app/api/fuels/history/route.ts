@@ -130,6 +130,7 @@ export async function GET(request: NextRequest) {
           };
         }
         case "fuels.scale.entry":
+        case "fuels.scale.validate":
         case "fuels.scale.discharge":
         case "fuels.scale.reject":
         case "fuels.scale.exit":
@@ -139,7 +140,8 @@ export async function GET(request: NextRequest) {
           const subject = `${ticketFolio(id)}${item ? ` · ${item.product_name} · ${supplierName.get(item.supplier_id) ?? "proveedor"}` : ""}`;
           const verbs: Record<string, string> = {
             "fuels.scale.entry": "Registró la llegada a recepción de",
-            "fuels.scale.discharge": "Autorizó la descarga de",
+            "fuels.scale.validate": "Validó la carga de",
+            "fuels.scale.discharge": "Confirmó la descarga de",
             "fuels.scale.reject": "Rechazó la carga de",
             "fuels.scale.exit": "Capturó el ticket de báscula y cerró",
             "fuels.scale.cancel": "Canceló el ticket de",
@@ -151,8 +153,16 @@ export async function GET(request: NextRequest) {
           const tare = num(meta.tare_kg);
           const rate = num(meta.rate_per_ton);
           const scheme = typeof meta.scheme === "string" ? SCHEME_LABELS[meta.scheme as CommercialScheme] : "";
+          const sulfur = num(meta.sulfur_pct);
+          const calorific = num(meta.calorific);
+          const water = num(meta.water_pct);
+          const level = typeof meta.level === "string" ? meta.level : "";
           const detail = [
             item?.plates ? `Placas ${item.plates}` : "",
+            level ? `Carga en ${level}` : "",
+            sulfur !== null ? `S ${fmt(sulfur, 2)} %` : "",
+            calorific !== null ? `PC ${fmt(calorific, 0)} cal/g` : "",
+            water !== null ? `H2O ${fmt(water, 2)} %` : "",
             scheme ? `${scheme}${rate ? ` · $${fmt(rate, 2)}/t` : ""}` : "",
             gross !== null ? `Total ${fmt(gross, 0)} kg` : "",
             tare !== null ? `Tara ${fmt(tare, 0)} kg` : "",

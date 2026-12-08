@@ -1,4 +1,4 @@
-import { CHLORINE_LABELS, fmt, money, SCHEME_LABELS, scheduleFolio, ticketFolio, type ChlorineState, type FuelReception } from "@/lib/fuels";
+import { CHLORINE_LABELS, fmt, money, SCHEME_LABELS, scheduleFolio, ticketFolio, VALIDATION_LABELS, type ChlorineState, type FuelReception } from "@/lib/fuels";
 import { loadLogo } from "@/shared/reports/report-export";
 import { formatDateTime } from "./format";
 
@@ -92,10 +92,17 @@ export async function downloadCertificatePdf(reception: FuelReception, chlorine:
     ["Vehículo", reception.vehicle ?? "—"],
   ], margin + half + 6, half, top);
   y = Math.max(leftEnd, rightEnd) + 2;
+  if (reception.load_level) {
+    y = block("Validación de la carga", [
+      ["Resultado", `${VALIDATION_LABELS[reception.load_level]}${reception.load_lab_folio ? ` · folio de laboratorio ${reception.load_lab_folio}` : ""}`],
+      ["Análisis", `Azufre ${fmt(reception.load_sulfur_pct, 2)} % · Cloro ${fmt(reception.chlorine_pct, 2)} % · Poder calorífico ${fmt(reception.load_calorific, 0)} cal/g · Humedad ${fmt(reception.load_water_pct, 2)} %`],
+      ["Validó", `${formatDateTime(reception.load_validated_at)}${reception.load_validated_by_name ? ` · ${reception.load_validated_by_name}` : ""}`],
+    ], margin, usable, y) + 2;
+  }
   y = block("Descarga y fechas", [
     ["Tipo de valor", `${reception.scheme ? SCHEME_LABELS[reception.scheme] : "—"}${reception.rate_per_ton ? ` · ${money(reception.rate_per_ton)} por tonelada · subtotal ${money(reception.subtotal)}` : ""}`],
     ["Llegada a planta", formatDateTime(reception.gross_at)],
-    ["Descarga autorizada", `${formatDateTime(reception.discharged_at)}${reception.discharged_by_name ? ` · ${reception.discharged_by_name}` : ""}`],
+    ["Descarga", `${formatDateTime(reception.discharged_at)}${reception.discharged_by_name ? ` · ${reception.discharged_by_name}` : ""}`],
     ["Ticket de báscula y cierre", formatDateTime(reception.tare_at)],
   ], margin, usable, y) + 2;
 

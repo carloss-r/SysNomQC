@@ -136,6 +136,7 @@ function ScaFrame({ children }: { children: ReactNode }) {
                     proveedores: [stats.expiring, "permisos por vencer o vencidos"],
                     validacion: [stats.unvalidated, "residuos sin validar"],
                     recepcion: [stats.arrivals, "unidades por llegar"],
+                    "validacion-carga": [stats.toValidate, "cargas por validar"],
                     descarga: [stats.toDischarge, "unidades por descargar"],
                     bascula: [stats.toWeigh, "unidades esperando báscula"],
                   };

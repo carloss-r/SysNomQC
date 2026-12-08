@@ -4,7 +4,8 @@ import { reportServerIncident } from "@/lib/incidents";
 import { BadJsonError, getAuthenticatedClient, readJson } from "../../../employees/_server";
 import { fuelDatabaseError, parseId, receptionActionSchema } from "../../_shared";
 
-// Ticket: descarga (tipo de valor), rechazo (motivo obligatorio), báscula (total y tara, cierre irreversible),
+// Ticket: validación de carga (análisis y tipo de valor), rechazo (motivo obligatorio), descarga,
+// báscula (total y tara, cierre irreversible),
 // cancelación con la unidad en planta y cloro de laboratorio.
 export async function PATCH(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const auth = await getAuthenticatedClient(request, "fuels.view");
@@ -19,14 +20,42 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     }
     const action = input.data;
     const can = (key: string) => auth.access.permissions.includes(key as never);
-    const allowed = action.action === "chlorine" ? can("fuels.scale") || can("fuels.suppliers") : can("fuels.scale");
+    const allowed =
+      action.action === "chlorine" ? can("fuels.scale") || can("fuels.suppliers")
+      : action.action === "validate" || action.action === "reject" ? can("fuels.scale") || can("fuels.validation")
+      : can("fuels.scale");
     if (!allowed) return NextResponse.json({ error: "Tu rol no tiene permiso para operar recepción y báscula." }, { status: 403 });
 
     switch (action.action) {
+      case "validate": {
+        const { data, error } = await auth.client.rpc("fuel_reception_validate", {
+          p_id: id,
+          p_sulfur: action.sulfur_pct,
+          p_chlorine: action.chlorine_pct,
+          p_calorific: action.calorific,
+          p_water: action.water_pct,
+          p_scheme: action.scheme,
+          p_rate: action.rate_per_ton ?? null,
+          p_lab_folio: action.lab_folio ?? null,
+          p_notes: action.notes ?? null,
+        });
+        if (error) return fuelDatabaseError(error, "validación de carga");
+        const result = data as { level: string };
+        await recordAudit(request, auth.access, "fuels.scale.validate", id, {
+          sulfur_pct: action.sulfur_pct,
+          chlorine_pct: action.chlorine_pct,
+          calorific: action.calorific,
+          water_pct: action.water_pct,
+          level: result.level,
+          scheme: action.scheme,
+          rate_per_ton: action.rate_per_ton ?? null,
+        });
+        return NextResponse.json(result);
+      }
       case "discharge": {
-        const { error } = await auth.client.rpc("fuel_reception_discharge", { p_id: id, p_scheme: action.scheme, p_rate: action.rate_per_ton ?? null });
+        const { error } = await auth.client.rpc("fuel_reception_discharge", { p_id: id });
         if (error) return fuelDatabaseError(error, "descarga");
-        await recordAudit(request, auth.access, "fuels.scale.discharge", id, { scheme: action.scheme, rate_per_ton: action.rate_per_ton ?? null });
+        await recordAudit(request, auth.access, "fuels.scale.discharge", id);
         return NextResponse.json({ ok: true });
       }
       case "reject": {
