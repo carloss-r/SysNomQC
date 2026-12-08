@@ -5,14 +5,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { describeError, requestApi } from "@/lib/api-client";
 import {
   chlorineState,
-  computeMonth,
   fmt,
   netTons,
   permitState,
+  plantDayOf,
   plantToday,
   supplierApproved,
   type FuelCoke,
-  type FuelMonthSummary,
   type FuelProduct,
   type FuelReception,
   type FuelSchedule,
@@ -23,11 +22,11 @@ import {
 import { DATA_CHANGED_EVENT } from "@/lib/notifications";
 import { useAuth } from "@/features/auth/auth-provider";
 import { downloadCertificatePdf } from "@/features/fuels/certificate-pdf";
-import { CokeModal } from "@/features/fuels/ecology-tab";
 import { EntryModal, ExitModal } from "@/features/fuels/scale-modals";
 import { ScheduleModal } from "@/features/fuels/schedule-modal";
 import { SupplierModal } from "@/features/fuels/supplier-modal";
 import { StandardsModal, ValidationModal } from "@/features/fuels/validation-tab";
+import { addDays } from "@/features/fuels/format";
 import { useNotify } from "@/shared/ui/notice-provider";
 
 // Datos del sistema SCA (combustibles alternos): una sola carga compartida por todas las pantallas
@@ -46,10 +45,11 @@ type Data = {
 export type FuelsDialog =
   | { type: "supplier"; supplier: FuelSupplier | null }
   | { type: "schedule" }
-  | { type: "entry" }
-  | { type: "exit"; reception: FuelReception }
+  /** scheduleId: la recepción de la agenda ya elegida (si no, la ventana empieza buscándola). */
+  | { type: "entry"; scheduleId?: number }
+  /** reception null: la ventana empieza pidiendo la placa. */
+  | { type: "exit"; reception: FuelReception | null }
   | { type: "closed"; reception: FuelReception }
-  | { type: "coke"; month?: string }
   /** product null: la ventana empieza eligiendo proveedor y material. */
   | { type: "validation"; product: FuelProduct | null }
   | { type: "standards" }
@@ -67,8 +67,19 @@ type FuelsContextValue = {
   standards: FuelStandard[];
   validations: FuelValidation[];
   products: Map<number, FuelProduct>;
-  summary: FuelMonthSummary;
-  stats: { approved: number; expiring: number; inPlant: number; todayTons: number; agenda: number; unvalidated: number };
+  stats: {
+    approved: number;
+    expiring: number;
+    inPlant: number;
+    todayTons: number;
+    /** Programadas para hoy que siguen sin llegar. */
+    agenda: number;
+    /** Por recibir en Recepción: hoy más las atrasadas (hasta 7 días). */
+    arrivals: number;
+    /** Entradas registradas hoy. */
+    entriesToday: number;
+    unvalidated: number;
+  };
   perms: { suppliers: boolean; validation: boolean; schedule: boolean; scale: boolean; commercial: boolean; ecology: boolean };
   open: (dialog: FuelsDialog) => void;
   printCertificate: (reception: FuelReception) => Promise<void>;
@@ -120,7 +131,6 @@ export function FuelsDataProvider({ children }: { children: ReactNode }) {
   const standards = useMemo(() => data?.standards ?? [], [data]);
   const validations = useMemo(() => data?.validations ?? [], [data]);
   const products = useMemo(() => new Map<number, FuelProduct>(suppliers.flatMap((item) => item.products.map((product) => [product.id, product] as const))), [suppliers]);
-  const summary = useMemo(() => computeMonth(today.slice(0, 7), receptions, schedule, products, coke), [today, receptions, schedule, products, coke]);
   const stats = useMemo(
     () => ({
       approved: suppliers.filter((item) => supplierApproved(item, today)).length,
@@ -128,6 +138,8 @@ export function FuelsDataProvider({ children }: { children: ReactNode }) {
       inPlant: receptions.filter((row) => row.status === "en_planta").length,
       todayTons: receptions.filter((row) => row.status === "cerrado" && row.received_on === today).reduce((sum, row) => sum + netTons(row), 0),
       agenda: schedule.filter((row) => row.scheduled_on === today && row.status === "programado").length,
+      arrivals: schedule.filter((row) => row.status === "programado" && row.scheduled_on <= today && row.scheduled_on >= addDays(today, -7)).length,
+      entriesToday: receptions.filter((row) => row.status !== "cancelado" && plantDayOf(row.gross_at) === today).length,
       unvalidated: suppliers.reduce((sum, item) => sum + item.products.filter((product) => product.active && product.validation_level === "pendiente").length, 0),
     }),
     [suppliers, receptions, schedule, today],
@@ -157,8 +169,8 @@ export function FuelsDataProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<FuelsContextValue>(
-    () => ({ loaded: data !== null, error, reload, today, suppliers, schedule, receptions, coke, standards, validations, products, summary, stats, perms, open: setDialog, printCertificate }),
-    [data, error, reload, today, suppliers, schedule, receptions, coke, standards, validations, products, summary, stats, perms, printCertificate],
+    () => ({ loaded: data !== null, error, reload, today, suppliers, schedule, receptions, coke, standards, validations, products, stats, perms, open: setDialog, printCertificate }),
+    [data, error, reload, today, suppliers, schedule, receptions, coke, standards, validations, products, stats, perms, printCertificate],
   );
 
   const close = () => setDialog(null);
@@ -168,9 +180,20 @@ export function FuelsDataProvider({ children }: { children: ReactNode }) {
       {children}
       {dialog?.type === "supplier" && <SupplierModal supplier={dialog.supplier} onClose={close} onSaved={reload} />}
       {dialog?.type === "schedule" && (
-        <ScheduleModal today={today} suppliers={suppliers} schedule={schedule} receptions={receptions} coke={coke} products={products} onClose={close} onSaved={reload} />
+        <ScheduleModal today={today} suppliers={suppliers} onClose={close} onSaved={reload} />
       )}
-      {dialog?.type === "entry" && <EntryModal today={today} schedule={schedule} suppliers={suppliers} products={products} onClose={close} onSaved={reload} />}
+      {dialog?.type === "entry" && (
+        <EntryModal
+          today={today}
+          schedule={schedule}
+          receptions={receptions}
+          suppliers={suppliers}
+          products={products}
+          initialScheduleId={dialog.scheduleId}
+          onClose={close}
+          onSaved={reload}
+        />
+      )}
       {dialog?.type === "exit" && (
         <ExitModal
           reception={dialog.reception}
@@ -211,7 +234,6 @@ export function FuelsDataProvider({ children }: { children: ReactNode }) {
         />
       )}
       {dialog?.type === "standards" && <StandardsModal standards={standards} onClose={close} onSaved={reload} />}
-      {dialog?.type === "coke" && <CokeModal today={today} coke={coke} presetMonth={dialog.month} onClose={close} onSaved={reload} />}
     </FuelsContext.Provider>
   );
 }

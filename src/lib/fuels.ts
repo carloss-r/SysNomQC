@@ -3,14 +3,15 @@
 // (supabase/migrations/202611100001_combustibles_alternos.sql); la base es la que bloquea.
 
 /**
- * Límites duros históricos. El de cloro sigue rigiendo el análisis por embarque en báscula;
- * la validación de residuos usa los estándares editables (fuel_quality_standards).
+ * Estándares reales de la planta (los mismos que carga 202612080001 en fuel_quality_standards).
+ * El de cloro rige también el análisis por embarque capturado en la bitácora de báscula;
+ * la validación de residuos usa los estándares editables de la base.
  */
 export const QUALITY_LIMITS = {
-  minCalorific: 5000, // cal/g
-  maxChlorine: 1.8, // %
-  maxWater: 12.0, // %
-  maxSulfur: 1.0, // %
+  minCalorific: 7500, // cal/g
+  maxChlorine: 0.8, // %
+  maxWater: 3.0, // %
+  maxSulfur: 5.0, // %
 } as const;
 
 /** Línea base del coque de petróleo (cal/g). */
@@ -83,7 +84,8 @@ export type FuelSchedule = {
   scheduled_on: string;
   supplier_id: number;
   product_id: number;
-  carrier: string;
+  /** Ya no se captura al programar (quién maneja se registra en Recepción). Queda en registros anteriores. */
+  carrier: string | null;
   estimated_tons: number;
   notes: string | null;
   status: ScheduleStatus;
@@ -102,7 +104,8 @@ export type FuelReception = {
   product_id: number;
   product_name: string;
   calorific_value: number;
-  carrier: string;
+  /** Empresa transportista (opcional). */
+  carrier: string | null;
   driver: string;
   plates: string;
   vehicle: string | null;
@@ -290,6 +293,9 @@ export function standardRanges(standard: FuelStandard, decimals: number) {
 export const productUsable = (product: Pick<FuelProduct, "active" | "validation_level" | "calorific_value">) =>
   product.active && (product.validation_level === "verde" || product.validation_level === "amarillo") && product.calorific_value !== null;
 
+/** Placa comparable: mayúsculas, sin espacios ni guiones ("ab-12 34" → "AB1234"). */
+export const plateKey = (value: string) => value.toUpperCase().replace(/[^A-Z0-9Ñ]/g, "");
+
 export const RFC_PATTERN = /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/;
 
 /** Días entre dos fechas YYYY-MM-DD (b - a), sin pasar por zona horaria. */
@@ -361,6 +367,14 @@ export function fmt(value: number | null | undefined, decimals = 2): string {
 }
 export const money = (value: number | null | undefined) =>
   value === null || value === undefined ? "—" : value.toLocaleString("es-MX", { style: "currency", currency: "MXN" });
+
+const PLANT_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City", year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** Día de la planta (YYYY-MM-DD) de una fecha y hora ISO. */
+export function plantDayOf(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value.slice(0, 10) : PLANT_DAY.format(date);
+}
 
 /** Hoy en la planta (hora del centro de México), como YYYY-MM-DD. */
 export function plantToday(): string {

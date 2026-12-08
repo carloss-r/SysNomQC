@@ -4,18 +4,18 @@ import { reportServerIncident } from "@/lib/incidents";
 import { BadJsonError, getAuthenticatedClient, readJson } from "../../employees/_server";
 import { entrySchema, fuelDatabaseError } from "../_shared";
 
-// M3 · Capturar entrada (bruto): abre el ticket de báscula amarrado al folio del manifiesto.
+// Recepción · entrada con peso bruto: abre el ticket de báscula amarrado al folio del manifiesto.
 export async function POST(request: NextRequest) {
   const auth = await getAuthenticatedClient(request, "fuels.scale");
   if ("response" in auth) return auth.response;
   try {
     const input = entrySchema.safeParse(await readJson(request));
-    if (!input.success) return NextResponse.json({ error: "Revisa el manifiesto, el vehículo y el peso bruto." }, { status: 400 });
+    if (!input.success) return NextResponse.json({ error: "Revisa el manifiesto, el chofer, las placas y el peso bruto." }, { status: 400 });
     const row = input.data;
     const { data, error } = await auth.client.rpc("fuel_scale_entry", {
       p_schedule: row.schedule_id,
       p_manifest: row.manifest_folio,
-      p_carrier: row.carrier,
+      p_carrier: row.carrier || null,
       p_driver: row.driver,
       p_plates: row.plates,
       p_vehicle: row.vehicle ?? null,

@@ -3,7 +3,7 @@ import { recordAudit } from "@/lib/audit";
 import type { FuelMonthSummary } from "@/lib/fuels";
 import { reportServerIncident } from "@/lib/incidents";
 import { BadJsonError, getAuthenticatedClient, readJson } from "../../../employees/_server";
-import { fuelDatabaseError, notifyEcology, parseId, receptionActionSchema } from "../../_shared";
+import { fuelDatabaseError, parseId, receptionActionSchema } from "../../_shared";
 
 // M3 · Capturar salida (tara, cierre irreversible), cancelar ticket en planta o capturar el cloro de laboratorio.
 export async function PATCH(request: NextRequest, context: { params: Promise<{ id: string }> }) {
@@ -29,7 +29,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       if (error) return fuelDatabaseError(error, "salida de báscula");
       const result = data as { id: number; net_kg: number; summary: FuelMonthSummary };
       await recordAudit(request, auth.access, "fuels.scale.exit", id, { net_kg: result.net_kg, compensates: action.compensates_id ?? null });
-      notifyEcology(auth.client, result.summary, auth.access.full_name || auth.access.email);
+      // Ecología queda fuera por ahora: ya no se envía el correo del semáforo SEMARNAT al cerrar tickets.
       return NextResponse.json(result);
     }
     if (action.action === "cancel") {

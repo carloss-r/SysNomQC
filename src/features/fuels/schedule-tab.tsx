@@ -85,16 +85,16 @@ export function ScheduleTab({
         {
           title: "Agenda",
           columns: [
+            { header: "Agenda", width: 9 },
             { header: "Fecha", width: 12 },
             { header: "Proveedor (generador)", width: 34 },
             { header: "Producto", width: 28 },
-            { header: "Transportista", width: 24 },
             { header: "Estimado (t)", width: 12, align: "right" },
             { header: "Estatus", width: 12 },
             { header: "Notas", width: 24 },
           ],
           rows: rows.map((row) => [
-            formatDay(row.scheduled_on), supplierName.get(row.supplier_id) ?? "—", products.get(row.product_id)?.name ?? "—", row.carrier,
+            `#${row.id}`, formatDay(row.scheduled_on), supplierName.get(row.supplier_id) ?? "—", products.get(row.product_id)?.name ?? "—",
             fmt(row.estimated_tons, 2), SCHEDULE_STATUS_LABELS[row.status], row.status_note ?? row.notes ?? "",
           ]),
           empty: "Sin recepciones programadas.",
@@ -119,15 +119,15 @@ export function ScheduleTab({
       <div className="table-scroll">
         <table className="employee-table">
           <thead>
-            <tr><th>Fecha</th><th>Proveedor</th><th className="hide-phone">Residuo</th><th className="hide-tablet">Transportista</th><th className="sca-num">Estimado</th><th>Estatus</th>{canEdit && <th><span className="sr-only">Acciones</span></th>}</tr>
+            <tr><th>Fecha</th><th>Proveedor</th><th className="hide-phone">Residuo</th><th className="hide-tablet">Notas</th><th className="sca-num">Estimado</th><th>Estatus</th>{canEdit && <th><span className="sr-only">Acciones</span></th>}</tr>
           </thead>
           <tbody>
             {rows.map((row) => (
               <tr key={row.id} className={row.status === "cancelado" ? "epp-inactive" : ""}>
-                <td>{formatDay(row.scheduled_on)}</td>
+                <td>{formatDay(row.scheduled_on)}<br /><small className="epp-muted sca-mono" title="Número de agenda">#{row.id}</small></td>
                 <td data-label="Proveedor"><strong>{supplierName.get(row.supplier_id) ?? "—"}</strong><br /><small className="epp-muted"><span className="show-phone-inline">{products.get(row.product_id)?.name ?? "—"} · </span>{row.created_by_name ?? ""}</small></td>
                 <td className="hide-phone">{products.get(row.product_id)?.name ?? "—"}</td>
-                <td className="hide-tablet">{row.carrier}</td>
+                <td className="hide-tablet"><small>{row.notes ?? "—"}</small></td>
                 <td className="sca-num" data-label="Estimado">{fmt(row.estimated_tons, 2)} t</td>
                 <td data-label="Estatus">
                   <span className={`fuel-sched fuel-sched-${row.status}`}>{SCHEDULE_STATUS_LABELS[row.status]}</span>

@@ -134,11 +134,13 @@ function ScaFrame({ children }: { children: ReactNode }) {
                   // Pendientes de cada paso: lo que espera acción en esa pantalla.
                   const [badge, badgeLabel] = item.href.endsWith("/bascula")
                     ? [stats.inPlant, "unidades en planta"]
-                    : item.href.endsWith("/proveedores")
-                      ? [stats.expiring, "permisos por vencer o vencidos"]
-                      : item.href.endsWith("/validacion")
-                        ? [stats.unvalidated, "residuos sin validar"]
-                        : [0, ""];
+                    : item.href.endsWith("/recepcion")
+                      ? [stats.arrivals, "unidades por llegar"]
+                      : item.href.endsWith("/proveedores")
+                        ? [stats.expiring, "permisos por vencer o vencidos"]
+                        : item.href.endsWith("/validacion")
+                          ? [stats.unvalidated, "residuos sin validar"]
+                          : [0, ""];
                   return (
                     <li key={item.href}>
                       <Link href={item.href} className={`sca-nav-link${active ? " active" : ""}`} aria-current={active ? "page" : undefined} onClick={() => setMenuOpen(false)}>

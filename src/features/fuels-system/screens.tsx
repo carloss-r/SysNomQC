@@ -1,16 +1,15 @@
 "use client";
 
-import { ArrowRight, CalendarPlus, FlaskConical, Fuel, Plus, Truck } from "lucide-react";
+import { ArrowRight, CalendarPlus, FlaskConical, Lock, Plus, Truck } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { fmt, LEVEL_LABELS, productUsable, supplierApproved, type SemaphoreLevel } from "@/lib/fuels";
-import { CommercialTab } from "@/features/fuels/commercial-tab";
-import { EcologyTab } from "@/features/fuels/ecology-tab";
+import { fmt, productUsable, supplierApproved, type SemaphoreLevel } from "@/lib/fuels";
+import { addDays } from "@/features/fuels/format";
 import { HistoryTab } from "@/features/fuels/history-tab";
+import { ReceptionTab } from "@/features/fuels/reception-tab";
 import { ScaleTab } from "@/features/fuels/scale-tab";
 import { ScheduleTab } from "@/features/fuels/schedule-tab";
-import { SemaphoreCard } from "@/features/fuels/semaphore";
 import { SuppliersTab } from "@/features/fuels/suppliers-tab";
 import { StandardsPanel, ValidationTab } from "@/features/fuels/validation-tab";
 import { LoadingState } from "@/shared/ui/loading";
@@ -81,11 +80,6 @@ function Stats({ items }: { items: Stat[] }) {
   );
 }
 
-function Denied() {
-  return <div className="error-banner" role="alert">Tu rol no tiene permiso para ver esta pantalla.</div>;
-}
-
-const pctText = (pct: number | null) => (pct === null ? "—" : `${fmt(pct, 1)} %`);
 
 // ---------------------------------------------------------------------------
 // Pantallas
@@ -145,20 +139,21 @@ export function ValidationScreen() {
 }
 
 export function ScheduleScreen() {
-  const { today, schedule, suppliers, products, perms, open, reload, stats, summary } = useFuels();
-  const upcoming = schedule.filter((row) => row.status === "programado" && row.scheduled_on >= today);
+  const { today, schedule, suppliers, products, perms, open, reload, stats } = useFuels();
+  const upcoming = schedule.filter((row) => row.status === "programado" && row.scheduled_on > today);
+  const late = schedule.filter((row) => row.status === "programado" && row.scheduled_on < today && row.scheduled_on >= addDays(today, -7)).length;
   const ready = suppliers.filter((item) => supplierApproved(item, today) && item.products.some(productUsable)).length;
   return (
     <Screen
       title="Programación"
-      description="Agenda de recepciones con proveedores aprobados y residuos validados. La agenda bloquea cualquier carga que lleve el mes al 30 %."
+      description="Agenda de recepciones con proveedores aprobados y residuos validados. Quién maneja y las placas se registran en Recepción, al llegar."
       actions={perms.schedule && <button className="button button-gold" onClick={() => open({ type: "schedule" })}><CalendarPlus size={17} /> Programar recepción</button>}
       stats={
         <Stats
           items={[
-            { label: "Hoy", value: stats.agenda, detail: stats.agenda === 1 ? "unidad por llegar" : "unidades por llegar" },
+            { label: "Hoy", value: stats.agenda, detail: stats.agenda === 1 ? "unidad por llegar" : "unidades por llegar", href: stats.arrivals ? `${SCA_BASE}/recepcion` : undefined },
+            { label: "Atrasadas", value: late, detail: late ? "aún se pueden recibir" : "sin atrasos", tone: late ? "amarillo" : "neutral" },
             { label: "Próximas", value: upcoming.length, detail: `${fmt(upcoming.reduce((sum, row) => sum + row.estimated_tons, 0), 1)} t estimadas` },
-            { label: "Proyección del mes", value: pctText(summary.projected_pct), detail: LEVEL_LABELS[summary.projected_level], tone: summary.projected_level },
             { label: "Listos para programar", value: ready, detail: ready === 1 ? "proveedor con residuo validado" : "proveedores con residuo validado" },
           ]}
         />
@@ -171,58 +166,64 @@ export function ScheduleScreen() {
   );
 }
 
+export function ReceptionScreen() {
+  const { today, schedule, receptions, suppliers, products, perms, open, stats } = useFuels();
+  return (
+    <Screen
+      title="Recepción"
+      description="Llega la unidad: busca su carga en la agenda, registra placas, chofer y peso bruto. La salida se captura en Báscula, por placa."
+      actions={perms.scale && <button className="button button-gold" onClick={() => open({ type: "entry" })}><Truck size={17} /> Capturar entrada</button>}
+      stats={
+        <Stats
+          items={[
+            { label: "Por recibir", value: stats.arrivals, detail: stats.arrivals === 1 ? "carga de hoy o atrasada" : "cargas de hoy o atrasadas", tone: stats.arrivals ? "amarillo" : "neutral" },
+            { label: "Entradas hoy", value: stats.entriesToday, detail: stats.entriesToday === 1 ? "unidad" : "unidades" },
+            {
+              label: "En planta",
+              value: stats.inPlant,
+              detail: stats.inPlant ? "Ir a Báscula · salida" : "sin unidades",
+              tone: stats.inPlant ? "amarillo" : "neutral",
+              href: stats.inPlant ? `${SCA_BASE}/bascula` : undefined,
+            },
+          ]}
+        />
+      }
+    >
+      <section className="sca-panel">
+        <ReceptionTab
+          today={today}
+          schedule={schedule}
+          receptions={receptions}
+          suppliers={suppliers}
+          products={products}
+          canOperate={perms.scale}
+          onReceive={(row) => open({ type: "entry", scheduleId: row.id })}
+        />
+      </section>
+    </Screen>
+  );
+}
+
 export function ScaleScreen() {
-  const { today, receptions, perms, open, reload, stats, summary } = useFuels();
+  const { today, receptions, perms, open, reload, stats } = useFuels();
   const closedToday = receptions.filter((row) => row.status === "cerrado" && row.received_on === today).length;
   return (
     <Screen
-      title="Báscula"
-      description="Entrada con peso bruto, salida con tara y cierre irreversible del ticket. El neto alimenta el semáforo del mes."
-      actions={perms.scale && <button className="button button-gold" onClick={() => open({ type: "entry" })}><Truck size={17} /> Capturar entrada</button>}
+      title="Báscula · salida"
+      description="Las unidades salen en cualquier orden: búscala por placa, revisa los datos de su carga y captura la tara. El ticket queda cerrado."
+      actions={perms.scale && <button className="button button-gold" onClick={() => open({ type: "exit", reception: null })} disabled={!stats.inPlant}><Lock size={17} /> Capturar salida</button>}
       stats={
         <Stats
           items={[
             { label: "En planta", value: stats.inPlant, detail: stats.inPlant ? "esperan tara" : "sin unidades", tone: stats.inPlant ? "amarillo" : "neutral" },
             { label: "Cerrados hoy", value: closedToday, detail: closedToday === 1 ? "ticket" : "tickets" },
             { label: "Recibido hoy", value: `${fmt(stats.todayTons, 2)} t`, detail: "peso neto" },
-            { label: "Sustitución del mes", value: pctText(summary.pct), detail: LEVEL_LABELS[summary.level], tone: summary.level },
           ]}
         />
       }
     >
       <section className="sca-panel">
         <ScaleTab today={today} receptions={receptions} canOperate={perms.scale} canLab={perms.scale || perms.suppliers} onExit={(reception) => open({ type: "exit", reception })} onChanged={reload} />
-      </section>
-    </Screen>
-  );
-}
-
-export function CommercialScreen() {
-  const { today, suppliers, receptions, perms, reload } = useFuels();
-  return (
-    <Screen title="Comercial" description="Esquema (cobro, pago o valor 0) y tarifa por residuo. El subtotal se congela al cerrar cada ticket.">
-      {perms.commercial ? (
-        <section className="sca-panel">
-          <CommercialTab today={today} suppliers={suppliers} receptions={receptions} onChanged={reload} />
-        </section>
-      ) : (
-        <Denied />
-      )}
-    </Screen>
-  );
-}
-
-export function EcologyScreen() {
-  const { today, receptions, schedule, products, coke, summary, perms, open } = useFuels();
-  return (
-    <Screen
-      title="Ecología"
-      description="Memoria de cálculo de la sustitución térmica del horno frente al coque de petróleo y reportes para SEMARNAT."
-      actions={perms.ecology && <button className="button button-gold" onClick={() => open({ type: "coke" })}><Fuel size={17} /> Consumo de coque</button>}
-    >
-      <SemaphoreCard summary={summary} onCaptureCoke={perms.ecology ? () => open({ type: "coke", month: today.slice(0, 7) }) : undefined} />
-      <section className="sca-panel">
-        <EcologyTab today={today} receptions={receptions} schedule={schedule} products={products} coke={coke} canEdit={perms.ecology} onCoke={(month) => open({ type: "coke", month })} />
       </section>
     </Screen>
   );

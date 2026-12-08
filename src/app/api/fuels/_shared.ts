@@ -58,7 +58,6 @@ export const commercialSchema = z.object({
 export const scheduleSchema = z.object({
   scheduled_on: day,
   product_id: z.number().int().positive(),
-  carrier: text(120).min(2),
   estimated_tons: z.number().positive().max(80),
   notes: text(300).optional(),
 });
@@ -68,7 +67,8 @@ export const cancelSchema = z.object({ action: z.literal("cancel"), reason: text
 export const entrySchema = z.object({
   schedule_id: z.number().int().positive(),
   manifest_folio: text(40).min(1),
-  carrier: text(120).min(2),
+  /** Empresa transportista: opcional. */
+  carrier: text(120).optional(),
   driver: text(120).min(2),
   plates: text(20).min(3),
   vehicle: text(120).optional(),
@@ -113,6 +113,13 @@ export function fuelDatabaseError(error: { code?: string; message: string }, con
   }
   if (error.code === "23514") {
     return NextResponse.json({ error: "Los datos no pasan las reglas del módulo (análisis o pesos)." }, { status: 409 });
+  }
+  // Funciones anteriores a 202612080001 todavía exigen transportista.
+  if (/Indica el transportista|Completa transportista/i.test(error.message)) {
+    return NextResponse.json(
+      { error: "Falta aplicar la migración 202612080001_sca_recepcion_salidas_y_estandares.sql en Supabase." },
+      { status: 503 },
+    );
   }
   if (error.code === "P0001" || error.code === "42501") {
     return NextResponse.json({ error: error.message }, { status: error.code === "42501" ? 403 : 409 });

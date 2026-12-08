@@ -85,7 +85,7 @@ export async function downloadCertificatePdf(reception: FuelReception, chlorine:
     ["Poder calorífico", `${fmt(reception.calorific_value, 0)} cal/g`],
   ], margin, half, top);
   const rightEnd = block("Transportista y vehículo", [
-    ["Transportista", reception.carrier],
+    ["Transportista", reception.carrier ?? "—"],
     ["Chofer", reception.driver],
     ["Placas", reception.plates],
     ["Vehículo", reception.vehicle ?? "—"],
