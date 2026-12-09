@@ -5,9 +5,7 @@ import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type Rea
 import { describeError, requestApi } from "@/lib/api-client";
 import {
   fmt,
-  HAZARDOUS_RATE,
   MATERIAL_BY_CODE,
-  money,
   paramLevel,
   plateKey,
   QUALITY_PARAMS,
@@ -273,11 +271,9 @@ export function LoadValidationModal({
   const [labFolio, setLabFolio] = useState("");
   const [notes, setNotes] = useState("");
   const [scheme, setScheme] = useState<CommercialScheme | null>(hazardous ? "cobro" : null);
-  const [rate, setRate] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const rateValue = parseNumber(rate);
 
   const numbers = Object.fromEntries(QUALITY_PARAMS.map((param) => [param.key, parseNumber(values[param.key])])) as Record<QualityParam, number | null>;
   const levels = Object.fromEntries(
@@ -319,14 +315,6 @@ export function LoadValidationModal({
       setError(outOfStandard ? "La carga está fuera de estándar: solo puede pasar como valor cero o rechazarse." : "Marca el tipo de valor: se cobra, se paga o valor cero.");
       return;
     }
-    if (hazardous && (rateValue === null || rateValue < HAZARDOUS_RATE.min || rateValue > HAZARDOUS_RATE.max)) {
-      setError(`Los residuos peligrosos se cobran entre ${money(HAZARDOUS_RATE.min)} y ${money(HAZARDOUS_RATE.max)} por tonelada.`);
-      return;
-    }
-    if (rate.trim() && (rateValue === null || rateValue < 0)) {
-      setError("La tarifa por tonelada no es válida.");
-      return;
-    }
     void send(
       {
         action: "validate",
@@ -335,12 +323,11 @@ export function LoadValidationModal({
         calorific: numbers.calorific,
         water_pct: numbers.water,
         scheme: effectiveScheme,
-        rate_per_ton: effectiveScheme === "valor_cero" ? 0 : rateValue,
         lab_folio: labFolio.trim() || undefined,
         notes: notes.trim() || undefined,
       },
       `Carga validada · ${reception.plates}`,
-      `${VALIDATION_LABELS[level]} · ${SCHEME_LABELS[effectiveScheme]}${effectiveScheme !== "valor_cero" && rateValue ? ` · ${money(rateValue)}/t` : ""}. Ya puede pasar a Descarga.`,
+      `${VALIDATION_LABELS[level]} · ${SCHEME_LABELS[effectiveScheme]}. Ya puede pasar a Descarga.`,
     );
   }
 
@@ -437,14 +424,7 @@ export function LoadValidationModal({
               })}
             </fieldset>
 
-            {effectiveScheme && effectiveScheme !== "valor_cero" && (
-              <div className="form-grid">
-                <Field label={hazardous ? `Tarifa por tonelada (${money(HAZARDOUS_RATE.min)} a ${money(HAZARDOUS_RATE.max)})` : "Tarifa por tonelada (opcional)"} required={hazardous}>
-                  <input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder={hazardous ? "1200" : "0.00"} />
-                </Field>
-              </div>
-            )}
-            {hazardous && <p className="fuel-warn"><CircleDollarSign size={14} /> Residuo peligroso: siempre se cobra, entre {money(HAZARDOUS_RATE.min)} y {money(HAZARDOUS_RATE.max)} por tonelada.</p>}
+            {hazardous && <p className="fuel-warn"><CircleDollarSign size={14} /> Residuo peligroso: siempre se cobra.</p>}
 
             {error && <p className="inline-error" role="alert">{error}</p>}
             <div className="modal-actions">
@@ -608,7 +588,7 @@ export function ExitModal({
               <div><dt>Placas</dt><dd className="sca-code">{current.plates}</dd></div>
               <div><dt>Proveedor</dt><dd>{current.generator_name}</dd></div>
               <div><dt>Material</dt><dd>{current.product_name}</dd></div>
-              <div><dt>Tipo de valor</dt><dd>{current.scheme ? SCHEME_LABELS[current.scheme] : "—"}{current.rate_per_ton ? ` · ${money(current.rate_per_ton)}/t` : ""}</dd></div>
+              <div><dt>Tipo de valor</dt><dd>{current.scheme ? SCHEME_LABELS[current.scheme] : "—"}</dd></div>
               <div><dt>Chofer</dt><dd>{current.driver}</dd></div>
               <div><dt>Vehículo</dt><dd>{current.vehicle ?? "—"}{current.carrier ? ` · ${current.carrier}` : ""}</dd></div>
               <div><dt>Llegada</dt><dd>{formatDateTime(current.gross_at)}</dd></div>

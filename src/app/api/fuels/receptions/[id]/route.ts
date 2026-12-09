@@ -35,7 +35,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
           p_calorific: action.calorific,
           p_water: action.water_pct,
           p_scheme: action.scheme,
-          p_rate: action.rate_per_ton ?? null,
+          p_rate: null,
           p_lab_folio: action.lab_folio ?? null,
           p_notes: action.notes ?? null,
         });
@@ -48,7 +48,6 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
           water_pct: action.water_pct,
           level: result.level,
           scheme: action.scheme,
-          rate_per_ton: action.rate_per_ton ?? null,
         });
         return NextResponse.json(result);
       }

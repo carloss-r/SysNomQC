@@ -8,7 +8,7 @@ import { useNotify } from "@/shared/ui/notice-provider";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { fmt, money, plantDayOf, productUsable, SCHEME_LABELS, supplierApproved, ticketFolio, VALIDATION_LABELS, type FuelReception, type SemaphoreLevel } from "@/lib/fuels";
+import { fmt, plantDayOf, productUsable, SCHEME_LABELS, supplierApproved, ticketFolio, VALIDATION_LABELS, type FuelReception, type SemaphoreLevel } from "@/lib/fuels";
 import { addDays } from "@/features/fuels/format";
 import { HistoryTab } from "@/features/fuels/history-tab";
 import { ReceptionTab } from "@/features/fuels/reception-tab";
@@ -272,7 +272,7 @@ export function DischargeScreen() {
     if (!session || !row.scheme) return;
     const ok = await systemDialog.confirm({
       title: `¿Ya se descargó ${row.plates}?`,
-      message: `${row.generator_name} · ${row.product_name} · ${ticketFolio(row.id)}. Carga validada en ${VALIDATION_LABELS[row.load_level ?? "verde"].toLowerCase()} · ${SCHEME_LABELS[row.scheme]}${row.rate_per_ton ? ` ${money(row.rate_per_ton)}/t` : ""}. Al confirmar pasa a Báscula.`,
+      message: `${row.generator_name} · ${row.product_name} · ${ticketFolio(row.id)}. Carga validada en ${VALIDATION_LABELS[row.load_level ?? "verde"].toLowerCase()} · ${SCHEME_LABELS[row.scheme]}. Al confirmar pasa a Báscula.`,
       confirmLabel: "Confirmar descarga",
     });
     if (!ok) return;

@@ -1,4 +1,4 @@
-import { CHLORINE_LABELS, fmt, money, SCHEME_LABELS, scheduleFolio, ticketFolio, VALIDATION_LABELS, type ChlorineState, type FuelReception } from "@/lib/fuels";
+import { CHLORINE_LABELS, fmt, SCHEME_LABELS, scheduleFolio, ticketFolio, VALIDATION_LABELS, type ChlorineState, type FuelReception } from "@/lib/fuels";
 import { loadLogo } from "@/shared/reports/report-export";
 import { formatDateTime } from "./format";
 
@@ -100,7 +100,7 @@ export async function downloadCertificatePdf(reception: FuelReception, chlorine:
     ], margin, usable, y) + 2;
   }
   y = block("Descarga y fechas", [
-    ["Tipo de valor", `${reception.scheme ? SCHEME_LABELS[reception.scheme] : "—"}${reception.rate_per_ton ? ` · ${money(reception.rate_per_ton)} por tonelada · subtotal ${money(reception.subtotal)}` : ""}`],
+    ["Tipo de valor", reception.scheme ? SCHEME_LABELS[reception.scheme] : "—"],
     ["Llegada a planta", formatDateTime(reception.gross_at)],
     ["Descarga", `${formatDateTime(reception.discharged_at)}${reception.discharged_by_name ? ` · ${reception.discharged_by_name}` : ""}`],
     ["Ticket de báscula y cierre", formatDateTime(reception.tare_at)],

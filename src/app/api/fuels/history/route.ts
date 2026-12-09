@@ -151,7 +151,6 @@ export async function GET(request: NextRequest) {
           const net = num(meta.net_kg);
           const chlorine = num(meta.chlorine_pct);
           const tare = num(meta.tare_kg);
-          const rate = num(meta.rate_per_ton);
           const scheme = typeof meta.scheme === "string" ? SCHEME_LABELS[meta.scheme as CommercialScheme] : "";
           const sulfur = num(meta.sulfur_pct);
           const calorific = num(meta.calorific);
@@ -163,7 +162,7 @@ export async function GET(request: NextRequest) {
             sulfur !== null ? `S ${fmt(sulfur, 2)} %` : "",
             calorific !== null ? `PC ${fmt(calorific, 0)} cal/g` : "",
             water !== null ? `H2O ${fmt(water, 2)} %` : "",
-            scheme ? `${scheme}${rate ? ` · $${fmt(rate, 2)}/t` : ""}` : "",
+            scheme,
             gross !== null ? `Total ${fmt(gross, 0)} kg` : "",
             tare !== null ? `Tara ${fmt(tare, 0)} kg` : "",
             net !== null ? `Neto ${fmt(net, 0)} kg` : "",

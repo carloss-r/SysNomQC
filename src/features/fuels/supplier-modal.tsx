@@ -3,7 +3,7 @@
 import { Building2, FileUp, Flame, Save, ShieldCheck, TriangleAlert, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { describeError, requestApi } from "@/lib/api-client";
-import { HAZARDOUS_RATE, MATERIAL_CATEGORIES, materialLabel, RFC_PATTERN, VALIDATION_LABELS, type FuelSupplier, type ValidationLevel } from "@/lib/fuels";
+import { MATERIAL_CATEGORIES, materialLabel, RFC_PATTERN, VALIDATION_LABELS, type FuelSupplier, type ValidationLevel } from "@/lib/fuels";
 import { useAuth } from "@/features/auth/auth-provider";
 import { Field } from "@/shared/ui/field";
 import { useNotify } from "@/shared/ui/notice-provider";
@@ -188,7 +188,7 @@ export function SupplierModal({ supplier, onClose, onSaved }: { supplier: FuelSu
                             )}
                           </label>
                           {item.hazardous && (
-                            <small className="sca-material-warn"><TriangleAlert size={12} /> Siempre se cobra: ${HAZARDOUS_RATE.min.toLocaleString("es-MX")} a ${HAZARDOUS_RATE.max.toLocaleString("es-MX")} por tonelada</small>
+                            <small className="sca-material-warn"><TriangleAlert size={12} /> Siempre se cobra</small>
                           )}
                           {draft && (
                             <input
