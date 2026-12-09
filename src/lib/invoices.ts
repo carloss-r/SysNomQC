@@ -82,7 +82,15 @@ export type Invoice = {
   updated_by_name: string | null;
 };
 
-export type InvoiceEventKind = "enviada" | "firmada" | "cargada" | "contrarecibo" | "complemento" | "eliminada";
+export type InvoiceEventKind =
+  | "enviada"
+  | "firmada"
+  | "cargada"
+  | "contrarecibo"
+  | "complemento"
+  | "eliminada"
+  | "eliminacion_solicitada"
+  | "eliminacion_rechazada";
 
 /** Paso del historial: lo escribe la base y nadie lo modifica. */
 export type InvoiceEvent = {
@@ -100,7 +108,35 @@ export const INVOICE_EVENT_LABELS: Record<InvoiceEventKind, string> = {
   contrarecibo: "Contrarecibo cargado",
   complemento: "Complemento de pago · factura cerrada",
   eliminada: "Factura eliminada",
+  eliminacion_solicitada: "Eliminación solicitada",
+  eliminacion_rechazada: "Solicitud de eliminación rechazada",
 };
+
+/** Solicitud de eliminación: la hace quien lleva facturas, con motivo; solo el Super administrador la resuelve. */
+export type InvoiceDeletionRequest = {
+  id: number;
+  invoice_id: number;
+  folio: string;
+  site: string;
+  reason: string;
+  status: "pendiente" | "aprobada" | "rechazada";
+  requested_by_name: string | null;
+  requested_at: string;
+  resolved_by_name: string | null;
+  resolved_at: string | null;
+  resolution_note: string | null;
+};
+
+/** Mínimo y máximo del motivo de eliminación (la base lo vuelve a revisar). */
+export const DELETION_REASON_MIN = 10;
+export const DELETION_REASON_MAX = 1000;
+
+export function deletionReasonProblem(reason: string): string | null {
+  const value = reason.trim();
+  if (value.length < DELETION_REASON_MIN) return `Explica el motivo (al menos ${DELETION_REASON_MIN} caracteres).`;
+  if (value.length > DELETION_REASON_MAX) return `El motivo no puede pasar de ${DELETION_REASON_MAX} caracteres.`;
+  return null;
+}
 
 /** Cerrada: ya tiene complemento de pago. */
 export const isInvoicePaid = (invoice: Pick<Invoice, "complement_path">) => invoice.complement_path !== null;
@@ -133,9 +169,8 @@ export function paymentState(invoice: Pick<Invoice, "receipt_path" | "complement
   return invoice.receipt_path === null ? "sin_contrarecibo" : "falta_complemento";
 }
 
-/** Solo se elimina mientras está enviada (para volver a cargarla); después solo el Super administrador. */
-export const canDeleteInvoice = (invoice: Pick<Invoice, "stage" | "status">, isSuperAdmin: boolean) =>
-  isSuperAdmin || (invoice.stage === "enviada" && invoice.status === "pendiente");
+/** Solo el Super administrador elimina facturas (en cualquier estado); los demás solicitan la eliminación. */
+export const canDeleteInvoice = (isSuperAdmin: boolean) => isSuperAdmin;
 
 /** Día (YYYY-MM-DD, hora de la planta) en que se cargó la factura al sistema. */
 export function uploadedOn(invoice: Pick<Invoice, "created_at">): string {

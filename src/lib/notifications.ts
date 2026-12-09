@@ -13,7 +13,8 @@ export type NotificationKind =
   | "employee_contact"
   | "fuel_semaphore"
   | "fuel_permit"
-  | "invoice_payment";
+  | "invoice_payment"
+  | "invoice_deletion";
 
 /** Lo emite la pantalla de EPP al registrar un movimiento, para revisar los avisos sin esperar. */
 export const EPP_CHANGED_EVENT = "epp:changed";
@@ -63,12 +64,14 @@ export const KIND_LABELS: Record<NotificationKind, string> = {
   fuel_semaphore: "Semáforo SEMARNAT",
   fuel_permit: "Permiso SEMARNAT",
   invoice_payment: "Pago de factura",
+  invoice_deletion: "Solicitud de eliminación de factura",
 };
 
 const SEVERITY_ORDER: Record<NotificationSeverity, number> = { critical: 0, important: 1, minor: 2 };
 
 // Las solicitudes de compra van primero: es el aviso especial del encargado de compras.
-const kindRank = (item: AppNotification) => (item.kind === "purchase_request" || item.kind === "purchase_shortage" ? 0 : 1);
+const kindRank = (item: AppNotification) =>
+  item.kind === "purchase_request" || item.kind === "purchase_shortage" || item.kind === "invoice_deletion" ? 0 : 1;
 
 export function sortNotifications(items: AppNotification[]): AppNotification[] {
   return [...items].sort(
@@ -353,6 +356,26 @@ export function invoicePaymentNotifications(rows: InvoicePaymentRow[]): AppNotif
         state === "vencido"
           ? `Debió pagarse el ${day} según el contrarecibo${money(row.total)}. Verifica el pago y carga el complemento.`
           : `Fecha de pago del contrarecibo: ${day}${money(row.total)}. Verifica que se pague ese día y carga el complemento.`,
+      href: `/facturas?buscar=${encodeURIComponent(row.folio)}`,
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Facturas: solicitudes de eliminación (solo para el Super administrador, que es quien elimina)
+// ---------------------------------------------------------------------------
+export type InvoiceDeletionRow = { id: number; folio: string; site: string; reason: string; requested_by_name: string | null; requested_at: string };
+
+export function invoiceDeletionNotifications(rows: InvoiceDeletionRow[]): AppNotification[] {
+  return rows.map((row) => {
+    const day = row.requested_at.slice(0, 10).split("-").reverse().join("/");
+    const reason = row.reason.length > 140 ? `${row.reason.slice(0, 140)}…` : row.reason;
+    return {
+      id: `invoice_deletion:${row.id}`,
+      kind: "invoice_deletion" as const,
+      severity: "important" as const,
+      title: `Solicitan eliminar la factura ${row.folio} · ${row.site}`,
+      detail: `${row.requested_by_name ?? "Sin nombre"} · ${day} · Motivo: ${reason}`,
       href: `/facturas?buscar=${encodeURIComponent(row.folio)}`,
     };
   });

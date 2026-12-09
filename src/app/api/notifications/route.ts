@@ -6,6 +6,7 @@ import {
   eppNotifications,
   fuelNotifications,
   INVOICE_PAYMENT_WARNING_DAYS,
+  invoiceDeletionNotifications,
   invoicePaymentNotifications,
   purchaseNotifications,
   shortageNotifications,
@@ -14,6 +15,7 @@ import {
   type EmployeeCheckRow,
   type EppStockRow,
   type FuelPermitRow,
+  type InvoiceDeletionRow,
   type InvoicePaymentRow,
   type NotificationSourceStatus,
   type NotificationsResponse,
@@ -183,6 +185,21 @@ export async function GET(request: NextRequest) {
 
   // Facturas: fecha programada de pago del contrarecibo, para quien lleva el flujo de facturas.
   const readInvoices = async (): Promise<SourceResult> => {
+    // El Super administrador recibe las solicitudes de eliminación (es el único que elimina facturas).
+    if (access.is_super_admin && has("invoices.view")) {
+      try {
+        const { data, error } = await client
+          .from("invoice_deletion_requests")
+          .select("id,folio,site,reason,requested_by_name,requested_at")
+          .eq("status", "pendiente")
+          .order("requested_at")
+          .limit(500);
+        if (error) throw error;
+        return { status: "ok", items: invoiceDeletionNotifications(data as InvoiceDeletionRow[]) };
+      } catch (error) {
+        return failedSource("solicitudes de eliminación de facturas", error);
+      }
+    }
     if (!operator("invoices.view")) return { status: "no_permission", items: [] };
     try {
       const today = plantToday();
