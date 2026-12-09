@@ -6,13 +6,16 @@ import { canDeleteInvoice, checkReceipt, complementMatches, invoiceStep, nextInv
 import { BadJsonError, getAuthenticatedClient, readJson } from "../../employees/_server";
 import {
   actorName,
-  INVOICE_BUCKET,
+  deletionDatabaseError,
+  deletionReasonSchema,
+  firstIssue,
   invoiceDatabaseError,
   LIST_COLUMNS,
   parseId,
   patchSchema,
   readUploadedPdf,
   removeFile,
+  removeInvoiceFiles,
   toInvoice,
 } from "../_shared";
 
@@ -157,33 +160,28 @@ export async function PATCH(request: NextRequest, context: Context) {
   }
 }
 
-/** Elimina la factura y sus PDF: solo mientras está enviada (o el Super administrador). El historial se conserva. */
+/**
+ * Elimina la factura y sus PDF: solo el Super administrador, en cualquier estado y siempre con motivo.
+ * Los demás usan POST /api/invoices/:id/deletion-request. El historial y el motivo se conservan.
+ */
 export async function DELETE(request: NextRequest, context: Context) {
   const auth = await getAuthenticatedClient(request, "invoices.manage");
   if ("response" in auth) return auth.response;
+  if (!canDeleteInvoice(auth.access.is_super_admin)) {
+    return NextResponse.json({ error: "Solo el Super administrador puede eliminar facturas. Solicita la eliminación indicando el motivo." }, { status: 403 });
+  }
   const id = parseId((await context.params).id);
   if (!id) return NextResponse.json({ error: "Factura no válida." }, { status: 400 });
   try {
-    const current = await auth.client.from("invoices").select("stage,status").eq("id", id).maybeSingle();
-    if (current.error) return invoiceDatabaseError(current.error, "leer antes de eliminar");
-    if (!current.data) return NextResponse.json({ error: "La factura no existe." }, { status: 404 });
-    if (!canDeleteInvoice(current.data as Pick<Invoice, "stage" | "status">, auth.access.is_super_admin)) {
-      return NextResponse.json({ error: "Solo se puede eliminar una factura enviada (antes de firmarla). Después, solo el Super administrador." }, { status: 409 });
-    }
-    const { data, error } = await auth.client
-      .from("invoices")
-      .delete()
-      .eq("id", id)
-      .select("id,folio,stage,file_path,receipt_path,complement_path")
-      .maybeSingle();
-    if (error) return invoiceDatabaseError(error, "eliminar");
-    if (!data) return NextResponse.json({ error: "La factura no existe." }, { status: 404 });
-    const paths = [data.file_path, data.receipt_path, data.complement_path].filter((path): path is string => typeof path === "string");
-    const removed = await auth.client.storage.from(INVOICE_BUCKET).remove(paths);
-    if (removed.error) console.error("No se pudieron eliminar los PDF de la factura:", removed.error);
-    await recordAudit(request, auth.access, "invoices.delete", id, { folio: data.folio, stage: data.stage });
+    const input = deletionReasonSchema.safeParse(await readJson(request));
+    if (!input.success) return NextResponse.json({ error: firstIssue(input.error, "Escribe el motivo de la eliminación.") }, { status: 400 });
+    const { data, error } = await auth.client.rpc("delete_invoice", { p_invoice: id, p_reason: input.data.reason, p_actor: actorName(auth.access) });
+    if (error) return deletionDatabaseError(error, "eliminar");
+    await removeInvoiceFiles(auth.client, data);
+    await recordAudit(request, auth.access, "invoices.delete", id, { folio: (data as { folio?: string } | null)?.folio, reason: input.data.reason });
     return new NextResponse(null, { status: 204 });
   } catch (error) {
+    if (error instanceof BadJsonError) return NextResponse.json({ error: error.message }, { status: 400 });
     reportServerIncident("api · facturas · eliminar", error);
     return NextResponse.json({ error: "No se pudo eliminar la factura." }, { status: 500 });
   }

@@ -5,7 +5,7 @@ import { reportServerIncident } from "@/lib/incidents";
 import { parseInvoiceText } from "@/lib/invoices";
 import { BadJsonError, getAuthenticatedClient, readJson } from "../employees/_server";
 import { readAll } from "../fuels/_shared";
-import { actorName, invoiceDatabaseError, LIST_COLUMNS, readUploadedPdf, removeFile, toInvoice, uploadSchema } from "./_shared";
+import { actorName, DELETION_COLUMNS, invoiceDatabaseError, LIST_COLUMNS, readUploadedPdf, removeFile, toInvoice, uploadSchema } from "./_shared";
 
 export const runtime = "nodejs";
 
@@ -30,7 +30,16 @@ export async function GET(request: NextRequest) {
         .overrideTypes<Record<string, unknown>[], { merge: false }>(),
     );
     if (result.error) return invoiceDatabaseError(result.error, "leer");
-    return NextResponse.json({ today, from, invoices: result.rows.map(toInvoice) });
+    // Solicitudes de eliminación pendientes: el Super administrador las revisa; los demás ven que ya se pidió.
+    // Si falta su migración, la lista de facturas sigue funcionando.
+    const pending = await auth.client
+      .from("invoice_deletion_requests")
+      .select(DELETION_COLUMNS)
+      .eq("status", "pendiente")
+      .order("requested_at")
+      .limit(500);
+    if (pending.error) console.error("No se pudieron leer las solicitudes de eliminación de facturas:", pending.error);
+    return NextResponse.json({ today, from, invoices: result.rows.map(toInvoice), deletion_requests: pending.data ?? [] });
   } catch (error) {
     reportServerIncident("api · facturas · leer", error);
     return NextResponse.json({ error: "No se pudieron cargar las facturas." }, { status: 500 });

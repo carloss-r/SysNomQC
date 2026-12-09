@@ -37,6 +37,9 @@ function eventDetail(event: InvoiceEvent): string {
   if (typeof detail.folio_fiscal === "string" && event.event === "contrarecibo") parts.push("folio fiscal coincide");
   if (detail.verificado === true) parts.push("UUID verificado");
   if (detail.verificado === false) parts.push("no menciona el UUID de la factura");
+  if (typeof detail.solicito === "string") parts.push(`solicitó ${detail.solicito}`);
+  if (typeof detail.motivo === "string") parts.push(`motivo: ${detail.motivo}`);
+  if (typeof detail.nota === "string") parts.push(`respuesta: ${detail.nota}`);
   return parts.join(" · ");
 }
 
@@ -50,6 +53,7 @@ export function InvoiceModal({
   onClose,
   onSave,
   onDiscard,
+  discardLabel,
 }: {
   invoice: Invoice;
   /** Solo al acabar de cargarla: qué datos se encontraron en el PDF. */
@@ -59,6 +63,8 @@ export function InvoiceModal({
   onSave?: () => void;
   /** Recién cargada: la elimina para volver a cargar el PDF correcto (pide confirmación). */
   onDiscard?: () => void;
+  /** Texto del botón de descartar (quien no es Super administrador solo puede solicitar la eliminación). */
+  discardLabel?: string;
 }) {
   const { session } = useAuth();
   const notify = useNotify();
@@ -262,8 +268,13 @@ export function InvoiceModal({
             {onSave ? (
               <div className="modal-actions">
                 {onDiscard && (
-                  <button type="button" className="button button-neutral" onClick={onDiscard} title="Si el PDF no es el correcto, elimínala y vuelve a cargarla">
-                    <Trash2 size={15} /> Descartar y volver a cargar
+                  <button
+                    type="button"
+                    className="button button-neutral"
+                    onClick={onDiscard}
+                    title={discardLabel ? "Si el PDF no es el correcto, solicita al Super administrador que la elimine (con el motivo)" : "Si el PDF no es el correcto, elimínala y vuelve a cargarla"}
+                  >
+                    <Trash2 size={15} /> {discardLabel ?? "Descartar y volver a cargar"}
                   </button>
                 )}
                 <button type="button" className="button button-gold" onClick={onSave}>

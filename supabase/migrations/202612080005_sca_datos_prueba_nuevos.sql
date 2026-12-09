@@ -82,13 +82,13 @@ begin
     gross_kg, tare_kg, net_kg, tare_at, received_on, subtotal, reject_reason, created_by_name, closed_by_name, created_at,
     load_sulfur_pct, chlorine_pct, load_calorific, load_water_pct, load_level, load_validated_at, load_validated_by_name)
   values (v_sch.id, v_sup.id, v_sup.business_name, v_sup.rfc, v_prod.id, v_prod.name, v_prod.calorific_value,
-    p_driver, p_plates, p_vehicle, 'Horno de clínker (coprocesamiento)', v_at, p_status, p_scheme, p_rate,
+    p_driver, p_plates, p_vehicle, 'Horno de clínker (coprocesamiento)', v_at, p_status, p_scheme, null,  -- sin tarifa por ahora
     case when p_status in ('descargado', 'cerrado') then v_at + interval '40 minutes' end,
     case when p_status in ('descargado', 'cerrado') then 'Datos de prueba' end,
     p_gross, p_tare, v_net,
     case when p_status = 'cerrado' then v_at + interval '95 minutes' when p_status = 'rechazado' then v_at + interval '30 minutes' end,
     case when p_status = 'cerrado' then v_sch.scheduled_on end,
-    case when p_status = 'cerrado' and p_rate is not null then round(v_net / 1000 * p_rate, 2) end,
+    null,
     p_reject, 'Datos de prueba', case when p_status in ('cerrado', 'rechazado') then 'Datos de prueba' end, v_at,
     p_load[1], p_load[2], p_load[3], p_load[4], v_level,
     case when p_load is not null then v_at + interval '25 minutes' end, case when p_load is not null then 'Datos de prueba' end)

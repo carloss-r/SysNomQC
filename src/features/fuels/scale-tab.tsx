@@ -7,7 +7,6 @@ import {
   CHLORINE_LABELS,
   chlorineState,
   fmt,
-  money,
   netTons,
   plantDayOf,
   RECEPTION_STATUS_LABELS,
@@ -208,7 +207,6 @@ export function ScaleTab({
                   </td>
                   <td className="hide-phone">
                     {row.scheme ? <span className={`fuel-scheme fuel-scheme-${row.scheme}`}>{SCHEME_LABELS[row.scheme]}</span> : "—"}
-                    {row.rate_per_ton ? <><br /><small className="epp-muted">{money(row.rate_per_ton)}/t{row.subtotal ? ` · ${money(row.subtotal)}` : ""}</small></> : null}
                   </td>
                   <td className="sca-num hide-phone">{row.gross_kg === null ? "—" : `${fmt(row.gross_kg, 0)} / ${fmt(row.tare_kg, 0)}`}</td>
                   <td className="sca-num" data-label="Neto (t)">{row.net_kg ? <strong>{fmt(netTons(row), 3)}</strong> : "—"}</td>

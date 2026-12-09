@@ -59,7 +59,7 @@ export function UploadModal({ site, onClose, onUploaded }: { site: string; onClo
             <p>
               Sube el PDF: se digitaliza su texto, se detectan fecha, UUID, subtotal, IVA y total (moneda nacional) y queda como <strong>enviada</strong> con su <strong>número de factura</strong> como folio (con él se busca). Sin número de factura o sin folio fiscal se rechaza.
               <br />Queda registrada en la sede <strong>{site}</strong>.
-              <br /><strong>Lo que se cargue (incluida la sede) ya no se puede modificar.</strong> Si te equivocas de archivo, elimínala antes de firmarla y vuelve a cargarla.
+              <br /><strong>Lo que se cargue (incluida la sede) ya no se puede modificar.</strong> Si te equivocas de archivo, solicita su eliminación (con el motivo): solo el Super administrador puede eliminar facturas.
             </p>
           </div>
           <button className="icon-button close-modal" onClick={onClose} disabled={busy} aria-label="Cerrar"><X size={20} /></button>

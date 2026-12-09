@@ -151,7 +151,7 @@ export function NotificationsView() {
           <div className="error-banner" role="status">No se pudo revisar combustibles alternos (semáforo SEMARNAT y permisos). Revisa que se haya ejecutado su migración en Supabase.</div>
         )}
         {sources?.invoices === "unavailable" && (
-          <div className="error-banner" role="status">No se pudieron revisar las fechas de pago de las facturas, así que aquí pueden faltar avisos.</div>
+          <div className="error-banner" role="status">No se pudieron revisar las facturas (fechas de pago o solicitudes de eliminación), así que aquí pueden faltar avisos.</div>
         )}
         {sources?.employees === "unavailable" && (
           <div className="error-banner" role="status">No se pudieron revisar los expedientes, así que aquí pueden faltar avisos.</div>

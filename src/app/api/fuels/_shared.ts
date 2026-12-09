@@ -80,7 +80,7 @@ export const arrivalSchema = z.object({
 });
 
 export const receptionActionSchema = z.discriminatedUnion("action", [
-  // Validación de la carga: análisis del embarque y tipo de valor (tarifa opcional, salvo residuos peligrosos).
+  // Validación de la carga: análisis del embarque y tipo de valor (sin tarifa: los precios van aparte).
   z.object({
     action: z.literal("validate"),
     sulfur_pct: percent,
@@ -88,7 +88,6 @@ export const receptionActionSchema = z.discriminatedUnion("action", [
     calorific: z.number().min(0).max(20_000),
     water_pct: percent,
     scheme: z.enum(["cobro", "pago", "valor_cero"]),
-    rate_per_ton: z.number().min(0).max(1_000_000).nullable().optional(),
     lab_folio: text(60).optional(),
     notes: text(300).optional(),
   }),

@@ -1,6 +1,6 @@
 "use client";
 
-import { BadgeCheck, CalendarClock, CheckCircle2, Clock, FileCheck2, FileText, FileUp, Lock, MapPin, PenLine, Receipt, Search, Trash2, X } from "lucide-react";
+import { BadgeCheck, CalendarClock, CheckCircle2, Clock, FileCheck2, FileText, FileUp, FileX2, Lock, MapPin, PenLine, Receipt, Search, ShieldAlert, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { describeError, requestApi } from "@/lib/api-client";
 import { SITES } from "@/lib/employees";
@@ -8,6 +8,8 @@ import { plantToday } from "@/lib/fuels";
 import {
   canDeleteInvoice,
   daysUntil,
+  DELETION_REASON_MAX,
+  deletionReasonProblem,
   formatMoney,
   groupSummaries,
   INVOICE_STAGE_LABELS,
@@ -19,11 +21,13 @@ import {
   uploadedOn,
   weekStart,
   type Invoice,
+  type InvoiceDeletionRequest,
   type InvoiceStep,
 } from "@/lib/invoices";
+import { DATA_CHANGED_EVENT } from "@/lib/notifications";
 import { describeQuery, matchesInvoiceQuery, parseInvoiceQuery } from "@/lib/invoice-search";
 import { useAuth } from "@/features/auth/auth-provider";
-import { addDays, formatDay } from "@/features/fuels/format";
+import { addDays, formatDateTime, formatDay } from "@/features/fuels/format";
 import { RequirePermission } from "@/shared/layout/require-permission";
 import { ExportButtons } from "@/shared/reports/export-buttons";
 import type { Report } from "@/shared/reports/report-export";
@@ -41,7 +45,7 @@ import { activeFilterCount, EMPTY_FILTERS, filtersToQuery, FiltersDropdown, type
 
 const SUBTITLE = "Finanzas · Facturas";
 
-type Data = { today: string; invoices: Invoice[] };
+type Data = { today: string; invoices: Invoice[]; deletion_requests?: InvoiceDeletionRequest[] };
 type Dialog =
   | { type: "upload" }
   | { type: "detail"; invoice: Invoice; detected?: Detected }
@@ -110,6 +114,9 @@ function InvoicesScreen() {
   const currentWeek = weekStart(today);
   const allInvoices = useMemo(() => data?.invoices ?? [], [data]);
   const invoices = useMemo(() => allInvoices.filter((row) => row.site === site), [allInvoices, site]);
+  // Solicitudes de eliminación pendientes (todas las sedes) y, por factura, la que está pendiente.
+  const deletionRequests = useMemo(() => data?.deletion_requests ?? [], [data]);
+  const pendingDeletion = useMemo(() => new Map(deletionRequests.map((item) => [item.invoice_id, item])), [deletionRequests]);
   // Facturas en proceso por sede (el numerito de cada pestaña).
   const openBySite = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -169,7 +176,7 @@ function InvoicesScreen() {
           Factura <strong>{invoice.folio}</strong> · {formatDay(invoice.invoice_date)} · {formatMoney(invoice.total)}
           <br />
           {stage === "firmada"
-            ? "Se pone en verde el cuadro 2. Después ya no se podrá eliminar la factura."
+            ? "Se pone en verde el cuadro 2."
             : "Se pone en verde el cuadro 3. Después se pedirá el contrarecibo y luego el complemento de pago para cerrarla."}
           <br />El paso queda registrado a tu nombre y no se puede deshacer.
         </>
@@ -189,25 +196,109 @@ function InvoicesScreen() {
     }
   }
 
-  /** Elimina la factura (pide confirmación). Devuelve true si se eliminó. */
+  const reasonPrompt = {
+    label: "Motivo",
+    required: true,
+    multiline: true,
+    maxLength: DELETION_REASON_MAX,
+    placeholder: "Ej. Se cargó el PDF de otra factura / factura duplicada / el proveedor la canceló…",
+    validate: deletionReasonProblem,
+  };
+
+  const deletionChanged = async () => {
+    window.dispatchEvent(new Event(DATA_CHANGED_EVENT));
+    await load();
+  };
+
+  /** Solo el Super administrador: elimina la factura con motivo obligatorio. Devuelve true si se eliminó. */
   async function remove(invoice: Invoice): Promise<boolean> {
-    if (!session) return false;
-    const ok = await systemDialog.confirm({
-      title: "Eliminar factura",
-      message: `¿Eliminar la factura ${invoice.folio} (${invoice.file_name})? Se borran sus PDF y no se puede deshacer; en el historial queda registrado que se eliminó.`,
+    if (!session || !canDeleteInvoice(isSuperAdmin)) return false;
+    const reason = await systemDialog.prompt({
+      ...reasonPrompt,
+      title: `Eliminar factura ${invoice.folio}`,
+      message: `Se borran la factura ${invoice.folio} (${invoice.file_name}) y sus PDF; no se puede deshacer. En el historial queda registrado que se eliminó, por quién y el motivo.`,
       confirmLabel: "Eliminar",
       tone: "danger",
     });
-    if (!ok) return false;
+    if (reason === null) return false;
     setBusyId(invoice.id);
     try {
-      await requestApi(session, `/api/invoices/${invoice.id}`, { method: "DELETE" });
-      notify("success", "Factura eliminada");
-      await load();
+      await requestApi(session, `/api/invoices/${invoice.id}`, { method: "DELETE", body: JSON.stringify({ reason }) });
+      notify("success", `Factura ${invoice.folio} eliminada`);
+      await deletionChanged();
       return true;
     } catch (err) {
       notify("error", "No se pudo eliminar la factura", describeError(err, "Inténtalo de nuevo."));
       return false;
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  /** Quien lleva facturas (no Super administrador): solicita la eliminación con motivo obligatorio. */
+  async function requestDeletion(invoice: Invoice): Promise<boolean> {
+    if (!session) return false;
+    const reason = await systemDialog.prompt({
+      ...reasonPrompt,
+      title: `Solicitar eliminación · factura ${invoice.folio}`,
+      message: "Solo el Super administrador puede eliminar facturas. Se le enviará tu solicitud con el motivo para que la revise y decida si se elimina.",
+      confirmLabel: "Enviar solicitud",
+    });
+    if (reason === null) return false;
+    setBusyId(invoice.id);
+    try {
+      await requestApi(session, `/api/invoices/${invoice.id}/deletion-request`, { method: "POST", body: JSON.stringify({ reason }) });
+      notify("success", "Solicitud de eliminación enviada", `El Super administrador revisará la factura ${invoice.folio}.`);
+      await deletionChanged();
+      return true;
+    } catch (err) {
+      notify("error", "No se pudo enviar la solicitud", describeError(err, "Inténtalo de nuevo."));
+      return false;
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  /** Super administrador: aprueba (elimina la factura) o rechaza una solicitud. */
+  async function resolveDeletion(item: InvoiceDeletionRequest, approve: boolean) {
+    if (!session) return;
+    let note: string | null = null;
+    if (approve) {
+      const ok = await systemDialog.confirm({
+        title: `Eliminar factura ${item.folio}`,
+        message: (
+          <>
+            Solicitó <strong>{item.requested_by_name ?? "—"}</strong> ({item.site}) el {formatDateTime(item.requested_at)}.
+            <br />Motivo: <em>{item.reason}</em>
+            <br />Se borran la factura y sus PDF; no se puede deshacer.
+          </>
+        ),
+        confirmLabel: "Aprobar y eliminar",
+        tone: "danger",
+      });
+      if (!ok) return;
+    } else {
+      note = await systemDialog.prompt({
+        title: `Rechazar solicitud · factura ${item.folio}`,
+        message: <>Motivo de la solicitud: <em>{item.reason}</em></>,
+        label: "¿Por qué se rechaza?",
+        required: true,
+        multiline: true,
+        maxLength: DELETION_REASON_MAX,
+        confirmLabel: "Rechazar solicitud",
+      });
+      if (note === null) return;
+    }
+    setBusyId(item.invoice_id);
+    try {
+      await requestApi(session, `/api/invoices/deletion-requests/${item.id}`, {
+        method: "PATCH",
+        body: JSON.stringify(approve ? { decision: "approve" } : { decision: "reject", note }),
+      });
+      notify("success", approve ? `Factura ${item.folio} eliminada` : `Solicitud de la factura ${item.folio} rechazada`);
+      await deletionChanged();
+    } catch (err) {
+      notify("error", "No se pudo resolver la solicitud", describeError(err, "Inténtalo de nuevo."));
     } finally {
       setBusyId(null);
     }
@@ -312,6 +403,37 @@ function InvoicesScreen() {
         </div>
       )}
 
+      {isSuperAdmin && deletionRequests.length > 0 && (
+        <section className="directory-card invoice-deletions" aria-labelledby="invoice-deletions-title">
+          <h2 id="invoice-deletions-title"><ShieldAlert size={18} /> Solicitudes de eliminación pendientes ({deletionRequests.length})</h2>
+          <ul>
+            {deletionRequests.map((item) => {
+              const invoice = allInvoices.find((row) => row.id === item.invoice_id);
+              const busy = busyId === item.invoice_id;
+              return (
+                <li key={item.id}>
+                  <div>
+                    <strong>Factura {item.folio}</strong> · {item.site}
+                    {invoice && <> · {formatMoney(invoice.total)} · {INVOICE_STAGE_LABELS[invoice.stage]}</>}
+                    <br />
+                    <small className="epp-muted">Solicitó {item.requested_by_name ?? "—"} · {formatDateTime(item.requested_at)}</small>
+                    <p className="invoice-deletion-reason">Motivo: {item.reason}</p>
+                  </div>
+                  <div className="invoice-deletion-actions">
+                    {busy && <RowBusy />}
+                    {invoice && (
+                      <button className="icon-button" onClick={() => setDialog({ type: "detail", invoice })} aria-label="Revisar factura" title="Revisar la factura, sus PDF e historial"><Receipt size={16} /></button>
+                    )}
+                    <button className="button button-neutral" onClick={() => void resolveDeletion(item, false)} disabled={busy}>Rechazar</button>
+                    <button className="button button-danger" onClick={() => void resolveDeletion(item, true)} disabled={busy}><Trash2 size={14} /> Aprobar y eliminar</button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
       <section className="directory-card">
         <div className="invoice-search">
           <div className="invoice-search-row">
@@ -375,6 +497,9 @@ function InvoicesScreen() {
                             <PaymentBadge invoice={row} />
                             {step !== "cerrada" && <small className="epp-muted">{STEP_TEXT[step]}</small>}
                             {step === "complemento" && row.payment_date && <PaymentDue day={row.payment_date} today={today} />}
+                            {pendingDeletion.has(row.id) && (
+                              <small className="inline-error" title={`Motivo: ${pendingDeletion.get(row.id)?.reason ?? ""}`}>Eliminación solicitada</small>
+                            )}
                           </div>
                         </td>
                         <td className="row-actions invoice-row-actions">
@@ -385,9 +510,20 @@ function InvoicesScreen() {
                               {step === "cerrada" && <span className="epp-muted invoice-lock" title="Cerrada (con complemento de pago)"><Lock size={14} /></span>}
                               <button className="icon-button" onClick={() => setDialog({ type: "detail", invoice: row })} aria-label="Ver factura" title="Ver factura, contrarecibo, complemento e historial"><Receipt size={16} /></button>
                               <button className="icon-button" onClick={() => void viewPdf(row)} aria-label="Abrir PDF" title="Abrir PDF de la factura"><FileText size={16} /></button>
-                              {canManage && canDeleteInvoice(row, isSuperAdmin) && (
-                                <button className="icon-button row-edit" onClick={() => void remove(row)} disabled={busyId === row.id} aria-label="Eliminar factura" title={row.stage === "enviada" ? "Eliminar (solo antes de firmarla)" : "Eliminar (Super administrador)"}>
+                              {canManage && canDeleteInvoice(isSuperAdmin) && (
+                                <button className="icon-button row-edit" onClick={() => void remove(row)} disabled={busyId === row.id} aria-label="Eliminar factura" title="Eliminar factura (con motivo)">
                                   {busyId === row.id ? <Spinner /> : <Trash2 size={16} />}
+                                </button>
+                              )}
+                              {canManage && !canDeleteInvoice(isSuperAdmin) && (
+                                <button
+                                  className="icon-button row-edit"
+                                  onClick={() => void requestDeletion(row)}
+                                  disabled={busyId === row.id || pendingDeletion.has(row.id)}
+                                  aria-label="Solicitar eliminación"
+                                  title={pendingDeletion.has(row.id) ? "Eliminación ya solicitada: la revisa el Super administrador" : "Solicitar eliminación al Super administrador (con motivo)"}
+                                >
+                                  {busyId === row.id ? <Spinner /> : <FileX2 size={16} />}
                                 </button>
                               )}
                             </div>
@@ -431,11 +567,18 @@ function InvoicesScreen() {
             notify("success", `Factura ${dialog.invoice.folio} guardada`, "Quedó como enviada (cuadro 1 en verde). El siguiente paso es marcarla firmada.");
             setDialog(null);
           } : undefined}
-          onDiscard={dialog.detected && canDeleteInvoice(dialog.invoice, isSuperAdmin) ? () => {
-            void remove(dialog.invoice).then((removed) => {
-              if (removed) setDialog({ type: "upload" });
-            });
+          onDiscard={dialog.detected && canManage ? () => {
+            if (canDeleteInvoice(isSuperAdmin)) {
+              void remove(dialog.invoice).then((removed) => {
+                if (removed) setDialog({ type: "upload" });
+              });
+            } else {
+              void requestDeletion(dialog.invoice).then((sent) => {
+                if (sent) setDialog(null);
+              });
+            }
           } : undefined}
+          discardLabel={canDeleteInvoice(isSuperAdmin) ? undefined : "Solicitar eliminación"}
         />
       )}
       {dialog?.type === "step" && (

@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { reportServerIncident } from "@/lib/incidents";
 import { SITES } from "@/lib/employees";
-import { type Invoice } from "@/lib/invoices";
+import { DELETION_REASON_MAX, DELETION_REASON_MIN, type Invoice } from "@/lib/invoices";
 import { InvalidPdfError, pdfToText } from "./_extract";
 
 export const INVOICE_BUCKET = "invoices";
@@ -104,4 +104,46 @@ export function invoiceDatabaseError(error: { code?: string; message: string }, 
   reportServerIncident(`api · facturas · ${context}`, error);
   // Solo el código (para diagnosticar); el detalle interno de la base va al correo de incidencias, no a la pantalla.
   return NextResponse.json({ error: `No se pudo completar la operación (${context}${error.code ? ` · código ${error.code}` : ""}).` }, { status: 500 });
+}
+
+// ---------------------------------------------------------------------------
+// Eliminación: solo el Super administrador, siempre con motivo; los demás la solicitan.
+// ---------------------------------------------------------------------------
+export const DELETION_COLUMNS =
+  "id,invoice_id,folio,site,reason,status,requested_by_name,requested_at,resolved_by_name,resolved_at,resolution_note";
+
+const reason = z.string().trim().min(DELETION_REASON_MIN, `Explica el motivo (al menos ${DELETION_REASON_MIN} caracteres).`).max(DELETION_REASON_MAX);
+
+export const deletionReasonSchema = z.object({ reason }).strict();
+export const deletionDecisionSchema = z.discriminatedUnion("decision", [
+  z.object({ decision: z.literal("approve"), note: z.string().trim().max(DELETION_REASON_MAX).optional() }).strict(),
+  z.object({ decision: z.literal("reject"), note: z.string().trim().min(3, "Escribe por qué se rechaza.").max(DELETION_REASON_MAX) }).strict(),
+]);
+
+/** Primer mensaje de validación de zod (para devolverlo tal cual). */
+export const firstIssue = (error: z.ZodError, fallback: string) => error.issues[0]?.message || fallback;
+
+/** Borra del bucket los PDF de una factura eliminada (lo que devuelven delete_invoice / resolve_invoice_deletion). */
+export async function removeInvoiceFiles(client: SupabaseClient, result: unknown) {
+  const paths = ((result as { paths?: unknown[] } | null)?.paths ?? []).filter((path): path is string => typeof path === "string");
+  if (paths.length === 0) return;
+  const removed = await client.storage.from(INVOICE_BUCKET).remove(paths);
+  if (removed.error) console.error("No se pudieron eliminar los PDF de la factura:", removed.error);
+}
+
+/** Errores de las solicitudes de eliminación: los mensajes de la base (P0001 / 42501) se muestran tal cual. */
+export function deletionDatabaseError(error: { code?: string; message: string }, context: string) {
+  if (error.code === "23505") return NextResponse.json({ error: "Esta factura ya tiene una solicitud de eliminación pendiente." }, { status: 409 });
+  if (error.code === "P0001") return NextResponse.json({ error: error.message }, { status: 409 });
+  if (error.code === "42501") {
+    const message = /super administrador/i.test(error.message) ? error.message : "Tu rol no tiene permiso para realizar esta acción.";
+    return NextResponse.json({ error: message }, { status: 403 });
+  }
+  if (["42P01", "PGRST205", "PGRST202", "42883"].includes(error.code ?? "")) {
+    return NextResponse.json(
+      { error: "Falta ejecutar en Supabase la migración 202612090001_facturas_solicitud_eliminacion.sql." },
+      { status: 503 },
+    );
+  }
+  return invoiceDatabaseError(error, context);
 }

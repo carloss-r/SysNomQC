@@ -158,7 +158,7 @@ export function InPlantCard({ row, today, active, onPick, action }: { row: FuelR
         {row.load_level && (
           <small>
             <span className={`fuel-level fuel-level-${row.load_level}`}>Carga {VALIDATION_LABELS[row.load_level].toLowerCase()}</span>{" "}
-            {row.scheme ? `${SCHEME_LABELS[row.scheme]}${row.rate_per_ton ? ` · $${fmt(row.rate_per_ton, 0)}/t` : ""}` : ""}
+            {row.scheme ? SCHEME_LABELS[row.scheme] : ""}
           </small>
         )}
       </span>
